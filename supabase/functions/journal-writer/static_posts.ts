@@ -189,6 +189,14 @@ export const STATIC_POSTS: { slug: string; title: string }[] = [
   "title": "A ten-minute weekly check-in to keep your posting on track"
  },
  {
+  "slug": "black-friday-2026-fullmedia-alchemist-savings",
+  "title": "Black Friday 2026: 30% off your first payment, 15% off your first year"
+ },
+ {
+  "slug": "cyber-monday-2026-fullmedia-alchemist-savings",
+  "title": "Cyber Monday 2026: pick a plan, use a launch code"
+ },
+ {
   "slug": "creative-engine-upgrade",
   "title": "The creative engine, rewritten: posts that stop the scroll"
  },
