@@ -2840,6 +2840,52 @@ function phaseOf(d){
 }
 function isOpen(ph){ return !(ph==="won"||ph==="closed"||ph==="dnc"||ph==="hold"); }
 function hasDraft(d){ return !!((d.draft||"").trim()); }
+/* ---- Form kit: a web form usually needs fields, not a drafted message ---- */
+const FORM_KINDS={listing:"Listing / submission form",article:"Guest article form",pitch:"Pitch / contributor form",contact:"Contact form"};
+function formKindOf(d){
+  if(!d||isLead(d)||routeKind(d)!=="form") return "";
+  const t=targetForDeal(d)||{};
+  if(FORM_KINDS[t.formKind]) return t.formKind;
+  const hay=[t.howToPost,t.rulesNote,t.type,t.platform,t.channelName,d.targetName].filter(Boolean).join(" ").toLowerCase();
+  if(/\bfull (guest )?(post|article)|submit (a|an|your|the) (complete |finished |full )?(guest )?(post|article|piece|draft)|complete (post|article)|finished (post|article)|article submission/.test(hay)) return "article";
+  if(/director|listing|launch|get listed|list your|add your|submit (your |a |an )?(app|tool|product|site|startup|project|resource|co-?op|curriculum|event|service|business)|share your (homeschool )?(co-?op|curriculum|resource|event|app|tool)/.test(hay)) return "listing";
+  if(/pitch|query|idea|propose|contributor|write[- ]for|guest/.test(hay)) return "pitch";
+  return "contact";
+}
+function formNoMsg(d){ if(!d||hasDraft(d)||d.suggest||d.reviewState==="proposed") return false; const k=formKindOf(d); return k==="listing"||k==="article"; }
+function formKit(d){
+  const k=formKindOf(d); if(!k) return null;
+  const b=brandById(d.brandId)||{}, t=targetForDeal(d)||{};
+  const bn=brandCall(b)||b.name||"";
+  const what=String(b.whatItIs||"").replace(/\s+/g," ").trim();
+  const one=cleanBlurb(what,bn);
+  const short=(what.length>420?what.slice(0,420).replace(/\s+\S*$/,"")+"…":what);
+  const soc=((String(b.proofPoints||"").match(/\b(?:x|tiktok|instagram|linkedin|facebook|youtube)\.com\/[^\s,;]+/gi)||[]).map(x=>x.replace(/[.)]+$/,""))).join("\n");
+  const free=/free to start|free to use|free plan/i.test(what+" "+(b.keyMessages||""))?"Free to start":"";
+  const vals={name:b.managerName||"",email:b.outreachSender||b.sendAs||"",site:b.officialSite||"",app:bn,one:one,desc:short,social:soc,price:free,cat:"Education · Reading · Books",title:one?bn+": "+one:bn};
+  const defaults=[["Your name","name"],["Email","email"],["Website","site"],["Name of the app / site","app"],["One-line description","one"],["Short description","desc"],["Pricing","price"],["Social links","social"],["Category","cat"]];
+  const ask=String(t.formFields||"").split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean);
+  function map(label){ const l=label.toLowerCase().replace(/\*/g,"");
+    if(/e-?mail/.test(l)) return "email"; if(/first|last|full name|your name|^name$|contact name|author/.test(l)) return "name";
+    if(/web ?site|url|link|domain/.test(l)) return "site"; if(/title|app name|product|tool name|site name|resource name|name of/.test(l)) return "app";
+    if(/tagline|one[- ]line|short|summary|headline/.test(l)) return "one"; if(/descri|about|message|details|pitch|comment/.test(l)) return "desc";
+    if(/pric|cost|fee/.test(l)) return "price"; if(/social|twitter|instagram|linkedin|facebook|tiktok/.test(l)) return "social"; if(/categor|topic|type|tag/.test(l)) return "cat"; return ""; }
+  const rows=(ask.length?ask.map(a=>[a.replace(/\*/g,""),map(a),/\*/.test(a)]):defaults.map(([l,key])=>[l,key,false])).map(([label,key,req])=>({label,req,value:key?(vals[key]||""):""}));
+  const note={listing:"A listing form: it asks for details about the app, not a personal message. Copy the fields below.",article:"This form wants a finished article, not a message. Write the article first (the Alchemist can draft one), then paste it here.",pitch:"A pitch form: a short message is needed.",contact:"A contact form: a short message is needed."}[k];
+  return {kind:k,label:FORM_KINDS[k],note,rows,how:String(t.howToPost||"").trim(),link:(dmInfo(d)||{}).href||t.contactLink||""};
+}
+function openFormKit(id){
+  const d=ix().deal.get(id); if(!d) return; const kit=formKit(d); if(!kit) return;
+  const rowsH=kit.rows.map((r,i)=>'<div style="display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line,#e5e0d6)"><div style="width:150px;flex:none;font-size:12px;color:var(--muted,#777)">'+esc(r.label)+(r.req?' <b title="Required">*</b>':'')+'</div><div style="flex:1;font-size:13px;white-space:pre-wrap;word-break:break-word">'+(r.value?esc(r.value):'<span style="color:var(--muted,#999)">You fill this one</span>')+'</div>'+(r.value?'<button class="btn tiny" data-fk="'+i+'">Copy</button>':'')+'</div>').join("");
+  openModal('<h3 style="margin:0 0 4px">'+esc(nameOf(d))+' · form kit</h3><div style="font-size:12px;color:var(--muted,#777);margin-bottom:8px"><b>'+esc(kit.label)+'</b>'+(kit.how?' · '+esc(kit.how):'')+'</div><div style="font-size:13px;margin-bottom:8px">'+esc(kit.note)+'</div>'+rowsH+'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">'+(kit.link?'<a class="btn primary" href="'+esc(kit.link)+'" target="_blank" rel="noopener">Open the form ↗</a>':'')+'<button class="btn" data-fk="all">Copy all</button><button class="btn" data-fk="sent">Submitted ✓</button><button class="btn" data-fk="draft">Write a message instead</button><button class="btn" data-fk="close">Close</button></div>');
+  const box=document.getElementById("modalBox");
+  box.querySelectorAll("[data-fk]").forEach(el=>el.addEventListener("click",()=>{ const k=el.dataset.fk;
+    if(k==="close") return closeModal();
+    if(k==="all") return copyText(kit.rows.filter(r=>r.value).map(r=>r.label+": "+r.value).join("\n"));
+    if(k==="sent"){ closeModal(); return doMarkSent(id); }
+    if(k==="draft"){ closeModal(); return agentDraft(id,{quiet:false}); }
+    const r=kit.rows[+k]; if(r&&r.value) copyText(r.value); }));
+}
 function needsAttention(d){
   const ph=phaseOf(d); if(!isOpen(ph)) return false;
   if(d.agentFlag) return true;
@@ -4459,7 +4505,7 @@ function renderBell(){
 /* =====================================================================
    WORKBENCH — spreadsheet grid + inbox pane, across brands / campaigns / both pipelines
    ===================================================================== */
-const VIEWS=[["inbox","Act now"],["proposed","Proposed"],["suggested","Suggested"],["draft","Needs draft"],["review","Review drafts"],["ready","Ready to send"],["manual","You do these"],["waiting","Awaiting reply"],["stalled","Stalled"],["clientrev","Client review"],["due","Follow-ups due"],["replies","Replies"],["deals","Deals"],["closed","Closed / on hold"],["hold","Paused"],["all","All"]];
+const VIEWS=[["inbox","Act now"],["proposed","Proposed"],["suggested","Suggested"],["draft","Needs draft"],["forms","Forms to fill"],["review","Review drafts"],["ready","Ready to send"],["manual","You do these"],["waiting","Awaiting reply"],["stalled","Stalled"],["clientrev","Client review"],["due","Follow-ups due"],["replies","Replies"],["deals","Deals"],["closed","Closed / on hold"],["hold","Paused"],["all","All"]];
 const PHASE_ORDER={replied:0,deal:1,ready:2,sent:3,research:4,won:5,hold:6,closed:7,dnc:8};
 const COV_STATUS_UNION=OUTREACH_STATUSES, LEAD_STATUS_UNION=LEAD_STAGES;
 function hostOf(u){ try{ return new URL(/^https?:/i.test(u)?u:"https://"+u).hostname.replace(/^www\./,""); }catch(e){ return String(u||"").slice(0,24); } }
@@ -4480,7 +4526,7 @@ function reasonOf(d){ const ph=phaseOf(d), s=stallOf(d);
     if(s.hot) return {t:"Nudge "+(s.sent+1)+" of "+s.n+" due · "+(s.why==="reply"?"sent "+s.age+"d ago, no reply":s.label.toLowerCase()+", "+s.age+"d"),k:"wait"};
     if(s.state==="snoozed") return {t:"Snoozed",k:"quiet"}; return {t:"Waiting on "+(s.on==="creator"?"them":s.on)+(s.nextDue?" · next nudge "+fmtShort(s.nextDue):""),k:"quiet"}; }
   if(ph==="replied") return {t:"They replied — respond",k:"act"}; if(ph==="ready") return {t:"Approved — ready to send",k:"act"};
-  if(ph==="research") return {t:hasDraft(d)?"Draft written — review & approve":"Needs a draft",k:"act"}; return null; }
+  if(ph==="research"){ if(formNoMsg(d)){ const fk=formKindOf(d); return {t:fk==="article"?"Form wants a finished article, not a message":"Form: fields ready, open it and paste",k:"act"}; } return {t:hasDraft(d)?"Draft written — review & approve":"Needs a draft",k:"act"}; } return null; }
 function dueNow(d){ return !!(d.followUpDue&&d.followUpDue<=todayISO()&&!holdOf(d)&&!snoozedNow(d)); }
 function inView(d,v,ph){
   ph=ph||phaseOf(d); const open=isOpen(ph), prop=d.reviewState==="proposed";
@@ -4493,7 +4539,8 @@ function inView(d,v,ph){
     case "clientrev": return !!askOf(d)&&!askOf(d).done;
     case "proposed": return prop&&open;
     case "suggested": return !!d.suggest;
-    case "draft": return open&&!prop&&!heldQuiet(d)&&(ph==="research"||ph==="ready")&&!hasDraft(d);
+    case "draft": return open&&!prop&&!heldQuiet(d)&&(ph==="research"||ph==="ready")&&!hasDraft(d)&&!formNoMsg(d);
+    case "forms": return open&&!prop&&!heldQuiet(d)&&(ph==="research"||ph==="ready")&&formNoMsg(d);
     case "review": return open&&!prop&&!heldQuiet(d)&&ph==="research"&&hasDraft(d);
     case "ready": return open&&!prop&&!heldQuiet(d)&&ph==="ready"&&!d.manualOnly;
     case "manual": return open&&!prop&&!heldQuiet(d)&&ph==="ready"&&!!d.manualOnly;
@@ -4796,10 +4843,11 @@ function rowHtml(d){
   const dot=al.length?'<span class="adot '+lv+'" data-a="open" title="'+esc(alTitle)+'">'+(d.suggest?"✉":al.length)+'</span>':'';
   const reach='<div class="reach">'+(em?'<a class="ibtn" data-a="gmail" href="'+esc(gmailHref(d))+'" target="_blank" rel="noopener" title="Open Gmail compose to '+esc(em)+'">✉</a>':'')+(dm.href?'<a class="ibtn" data-a="dm" href="'+esc(dm.href)+'" target="_blank" rel="noopener" title="'+esc(routeKind(d)==="form"?"Open the form (no email for this one)":dm.label)+'">↗</a>':'')+(routeKind(d)==="form"?'<span class="rtag" title="Web form: no email address. Open the form and paste the message.">Form</span>':routeKind(d)==="dm"?'<span class="rtag" title="Chat message: no subject, no email.">DM</span>':'')+(prop?viewBtn(d,"abtn ghost vw","View ↗"):'')+'<button class="ibtn'+(hasDraft(d)?'':' dis')+'" data-a="copy" title="Copy message">⧉</button>'+(em?'<span class="addr" title="'+esc(em)+'">'+esc(em)+'</span>':(dm.href?'<span class="addr">'+esc(hostOf(dm.href))+'</span>':'<span class="addr" style="color:var(--bad)">no contact</span>'))+'</div>';
   const msgTxt=((d.subject?d.subject+" — ":"")+(d.draft||"")).replace(/\s+/g," ").trim();
-  const msg=hasDraft(d)?'<div class="msgp" data-a="open" title="'+esc(msgTxt.slice(0,300))+'">'+(d.draftKind==="reply"?'<span class="rv">Reply · </span>':(d.draftKind==="followup"?'<span class="rv">Follow-up · </span>':''))+(d.manualOnly?'<span class="rv">Manual only · </span>':'')+(d.draftState==="agent"?'<span class="rv">✨ </span>':'')+esc(msgTxt.slice(0,90))+'</div>':((ph==="sent"&&(d.sentDate||d.lastSentDate))?'<div class="msgp none" data-a="open">Sent '+esc(fmtShort(d.lastSentDate||d.sentDate))+(d.followUpDue?' · follow-up '+esc(fmtShort(d.followUpDue)):'')+'</div>':'<div class="msgp none" data-a="open">+ write message</div>');
+  const msg=hasDraft(d)?'<div class="msgp" data-a="open" title="'+esc(msgTxt.slice(0,300))+'">'+(d.draftKind==="reply"?'<span class="rv">Reply · </span>':(d.draftKind==="followup"?'<span class="rv">Follow-up · </span>':''))+(d.manualOnly?'<span class="rv">Manual only · </span>':'')+(d.draftState==="agent"?'<span class="rv">✨ </span>':'')+esc(msgTxt.slice(0,90))+'</div>':((ph==="sent"&&(d.sentDate||d.lastSentDate))?'<div class="msgp none" data-a="open">Sent '+esc(fmtShort(d.lastSentDate||d.sentDate))+(d.followUpDue?' · follow-up '+esc(fmtShort(d.followUpDue)):'')+'</div>':(formNoMsg(d)?'<div class="msgp none" data-a="formkit">Form kit — fields ready</div>':'<div class="msgp none" data-a="open">+ write message</div>'));
   let act="";
   if(d.suggest) act='<button class="abtn good" data-a="apply">'+(d.suggest.type==="replied"?"Read reply ✉":d.suggest.type==="sent"?"Confirm sent ✉":d.suggest.type==="bounced"?"Bounced ✉":"Review ✉")+'</button>';
   else if(prop) act='<button class="abtn pri" data-a="accept">Accept</button> <button class="abtn ghost" data-a="reject" title="Reject">✕</button>';
+  else if(isOpen(ph)&&formNoMsg(d)&&(ph==="research"||ph==="ready")) act='<button class="abtn pri" data-a="formkit">Fill form</button>';
   else if(isOpen(ph)&&!hasDraft(d)&&(ph==="research"||ph==="ready")) act='<button class="abtn" data-a="draftai">✨ Draft</button>';
   else if(ph==="research") act='<button class="abtn" data-a="ready">Ready ✓</button>';
   else if(ph==="ready") act='<button class="abtn pri" data-a="sent">'+(routeKind(d)==="form"?"Submitted ✓":"Sent ✓")+'</button>';
@@ -4864,6 +4912,7 @@ function wbClick(e){
     if(a==="dm"){ e.preventDefault(); return openDm(id); }
     if(a==="copy") return copyMessage(id);
     if(a==="sent") return doMarkSent(id);
+    if(a==="formkit") return openFormKit(id);
     if(a==="draftai") return agentDraft(id,{quiet:false});
     if(a==="ready") return markReady(id);
     if(a==="accept") return acceptProposed(id);
@@ -6102,7 +6151,7 @@ function communityPrompt(r,brand,need,found,seenNames,pass){
    +memPrompt()+"\nHARD RULES\n- "+langRule(r,brand)+"\n- The place must be real and you must have SEEN its link (url) in a search result or page during this run. Copy url exactly as it appeared; never construct one from memory.\n- Rules matter more than size. Read the community's rules / about / pinned page when you can (for a subreddit try reddit.com/r/NAME/about/rules or the excerpt in search results; if a page will not open, use what the search excerpt shows and set policy unclear rather than guess).\n- policy must be one of: open = posting links or project news is allowed; thread_only = only in a weekly / monthly self-promo, showcase or promo-channel thread; ask_mods = the rules say to get mod permission first; submission = a form, write-for-us page or pitch email accepts submissions; unclear = could not read the rules; banned = rules forbid self-promotion or outside links.\n- Never suggest a place whose policy is banned. Do not suggest places that need a login to read, are dead (no activity for a long time), are paid advertising slots, or are about something other than the brief.\n- FREE ONLY: many write-for-us / guest-post / submission / directory / launch sites charge (\"sponsored post\", \"pricing\", \"advertise\", \"guest post fee\", \"contributor package\", \"skip the queue\"). Open the page. If any price, fee or sponsored label is shown for posting, drop the place. Keep it only when the page clearly says submissions are free (or there is no mention of money and it is an editorial pitch form). For every such place set cost to free / paid / unclear and costQuote to ONE verbatim sentence (under 160 chars) from that page showing it is free; unclear or paid places are dropped.\n- rulesQuote: copy ONE sentence verbatim (under 160 chars) from the rules / submission page that shows the policy, or leave it empty. Never paraphrase it and never invent one.\n- howToPost: one plain line, e.g. \"Post in the weekly Showcase Saturday thread\", \"Message the mods before posting\", \"Use the Write for us form\", \"Submit the link on the directory form\".\n- contactEmail: only for guest-post / submission routes and only if it is printed on a page you read. Never a generic mailbox (support@, info@, contact@, hello@, help@, admin@, sales@, noreply@): leave it empty and give the submission form or page URL instead. A named editor or a tips / submissions / pitch / editorial / press address is fine.\n- followersText: only if a page states the member / subscriber count, copied as written. Never invent numbers.\n- Skip competitors of the brand"+(brand.competitors?" ("+brand.competitors.trim()+")":"")+", anything on the do-not-contact list"+(brand.doNotContact?": "+brand.doNotContact.trim():"")+(brand.blockWords?" and anything containing: "+brand.blockWords.trim():"")+".\n"
    +"\nFOCUS THIS ROUND: "+(pass<=3?F[pass-1]:"whatever kinds of place are still missing from the list above")+" Other kinds are fine if you hit them.\n"
    +"\nPROCESS (about 4 tool rounds, open at least 10 pages): round 1 - run several different searches at once using the brand's niche and audience hangouts, e.g. \"<niche> subreddit\", \"<niche> discord server self promotion\", \"write for us <niche>\", \"submit your <product> newsletter <niche>\", \"weekly self promotion thread <niche>\"; round 2 - open the best candidates' rules / about / submission pages at once to confirm what is allowed; then answer.\n"
-   +"\nReturn ONLY JSON: {\"note\":string (one line: if you suggest fewer than asked, say why),\"candidates\":[{\"name\":string (e.g. r/indiegames or the Discord server's name),\"platform\":string,\"type\":string,\"niche\":string,\"language\":string,\"followersText\":string,\"url\":string,\"policy\":\"open|thread_only|ask_mods|submission|unclear|banned\",\"howToPost\":string,\"rulesQuote\":string,\"sourceUrl\":string (page where you read the rules, may equal url),\"contactEmail\":string,\"cost\":\"free|paid|unclear\",\"costQuote\":string,\"fit\":string (one factual line on why it matches the brief)}]}. Use an empty string for anything you did not see.";
+   +"\nReturn ONLY JSON: {\"note\":string (one line: if you suggest fewer than asked, say why),\"candidates\":[{\"name\":string (e.g. r/indiegames or the Discord server's name),\"platform\":string,\"type\":string,\"niche\":string,\"language\":string,\"followersText\":string,\"url\":string,\"policy\":\"open|thread_only|ask_mods|submission|unclear|banned\",\"howToPost\":string,\"formKind\":\"listing|article|pitch|contact|none\" (listing = form asks for app details to be listed; article = needs a finished article; pitch = asks for a short pitch; contact = general message; none = not a form),\"formFields\":string (comma list of the fields the form asks for, add * after required ones, empty if you did not see the form),\"rulesQuote\":string,\"sourceUrl\":string (page where you read the rules, may equal url),\"contactEmail\":string,\"cost\":\"free|paid|unclear\",\"costQuote\":string,\"fit\":string (one factual line on why it matches the brief)}]}. Use an empty string for anything you did not see.";
 }
 function verifyCommunity(c,run,r,brand){
   const strict=(r.criteria||{}).needContact===true;
@@ -6135,7 +6184,8 @@ function verifyCommunity(c,run,r,brand){
   const rulesNote=((quoteOk?"Rules read — ":"Check the rules first — ")+label+(how?": "+how:"")).slice(0,260);
   const src=/^https?:\/\//i.test(String(c.sourceUrl||""))&&urlIn(run,c.sourceUrl)?String(c.sourceUrl).trim():url;
   const fol=String(c.followersText||"").trim(); const folOk=fol&&chunkHas(run,[name,fol],3)?fol:"";
-  return {ok:true,name,via,email:emailOk?email:"",url,src,quote:quoteOk?quote.slice(0,160):"",followers:folOk,existing,raw:c,howToPost:how,rulesNote};
+  const fkRaw=String(c.formKind||"").toLowerCase().replace(/[^a-z]/g,""); const formKind=via==="form"&&FORM_KINDS[fkRaw]?fkRaw:""; const formFields=via==="form"?String(c.formFields||"").replace(/\s+/g," ").trim().slice(0,300):"";
+  return {ok:true,name,via,email:emailOk?email:"",url,src,quote:quoteOk?quote.slice(0,160):"",followers:folOk,existing,raw:c,howToPost:how,rulesNote,formKind,formFields};
 }
 function liSel(r){ return String((r&&r.criteria&&r.criteria.route)||"").split(",").includes("linkedin"); }
 function liOnly(r){ const a=String((r&&r.criteria&&r.criteria.route)||"").split(",").filter(x=>x&&x!=="any"); return a.length===1&&a[0]==="linkedin"; }
@@ -6285,7 +6335,7 @@ async function runResearch(r,ctl){
     const notes=("Found by in-app research "+todayISO()+(v.src?" — source: "+v.src:"")+(v.quote?" — “"+v.quote+"”":"")+(v.rulesNote?" — "+v.rulesNote:"")).slice(0,700);
     if(!v.existing){
       if(lead) createDoc("leads",rid,{name:v.name,category:String(c.category||"").slice(0,60),stage:"New",whatTheyDo:String(c.fit||"").slice(0,300),website:/^https?:\/\//i.test(c.website||"")?String(c.website).slice(0,200):"",contactName:String(c.contactName||"").slice(0,80),contactEmail:v.email,contactLink:v.url,contactSource:v.src||"web research",researchNotes:notes,addedBy:"agent",createdAt:now+i});
-      else{ const pl=PLAT_COV.find(p=>p.toLowerCase()===String(c.platform||"").trim().toLowerCase())||String(c.platform||"").trim().slice(0,40); createDoc("options",rid,{channelName:v.name,platform:pl,type:String(c.type||"").slice(0,40),niche:String(c.niche||"").slice(0,80),language:String(c.language||"").slice(0,30),followers:v.followers,contactEmail:v.email,contactLink:v.url,contactSource:v.src||"web research",contactVia:v.via||"",howToPost:v.howToPost||"",rulesNote:v.rulesNote||"",researchNotes:notes,addedBy:"agent",createdAt:now+i}); }
+      else{ const pl=PLAT_COV.find(p=>p.toLowerCase()===String(c.platform||"").trim().toLowerCase())||String(c.platform||"").trim().slice(0,40); createDoc("options",rid,{channelName:v.name,platform:pl,type:String(c.type||"").slice(0,40),niche:String(c.niche||"").slice(0,80),language:String(c.language||"").slice(0,30),followers:v.followers,contactEmail:v.email,contactLink:v.url,contactSource:v.src||"web research",contactVia:v.via||"",howToPost:v.howToPost||"",formKind:v.formKind||"",formFields:v.formFields||"",rulesNote:v.rulesNote||"",researchNotes:notes,addedBy:"agent",createdAt:now+i}); }
     }
     const did=uid("deal"); newIds.push(did);
     createDoc("deals",did,Object.assign({brandId:brand.id,waveId:r.waveId,dealType:lead?"lead":"coverage"},lead?{leadId:rid}:{optionId:rid},{targetName:v.name,dealStage:lead?"New":"Pre-Deal"},lead?{}:{outreachStatus:"Needs Research"},{ownerType:"UPM Account Manager",ownerName:"",reviewState:"proposed",addedBy:"agent",fitReason:String((v.rulesNote?v.rulesNote+" · ":"")+(c.fit||"")).slice(0,300),draft:"",subject:"",notes:"",createdAt:now+i,updatedAt:now+i}));
