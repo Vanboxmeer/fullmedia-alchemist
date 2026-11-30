@@ -4583,6 +4583,7 @@ function reachOf(d){ let r=reachCache.get(d.id); if(r) return r; r=new Set(); co
       if(/instagram/.test(plat)) r.add("instagram"); else if(/tiktok/.test(plat)) r.add("tiktok"); else if(/^x$|twitter/.test(plat)) r.add("x");
       else if(/telegram/.test(plat)) r.add("telegram"); else if(/reddit/.test(plat)) r.add("reddit"); else if(/discord/.test(plat)) r.add("discord"); else if(/linkedin/.test(plat)) r.add("linkedin"); else r.add("other"); }
     else r.add("other"); });
+  if(r.has("email")) r.delete("form"); /* a site link next to an email is not a web form */
   if(!r.size) r.add("none");
   reachCache.set(d.id,r); return r; }
 function makePred(skipReach){ const w=state.wb; const q=(w.q||"").trim().toLowerCase();
@@ -4985,7 +4986,7 @@ function renderBulk(){
   const prop=ds.some(d=>d.reviewState==="proposed");
   /* only offer what makes sense for these rows, in the order people work: decide, write, send, follow up, tidy */
   const phs=ds.map(d=>phaseOf(d));
-  const noDraft=ds.filter(d=>!d.sentDate&&!hasDraft(d)).length;
+  const noDraft=ds.filter(d=>!d.sentDate&&!hasDraft(d)&&!formNoMsg(d)).length;
   const redraftable=ds.some(d=>!d.sentDate&&hasDraft(d)&&d.draftState==="agent");
   const canReady=!prop&&ds.some(d=>phaseOf(d)==="research"&&hasDraft(d));
   const canSent=!prop&&phs.some(x=>x==="ready");
@@ -5878,7 +5879,7 @@ async function bulkDraft(ids,force){
   if(ids.length&&!(await ensureSetup())) return;
   { const seenB={}; for(const id of ids){ const dd=ix().deal.get(id); if(dd&&!seenB[dd.brandId]){ seenB[dd.brandId]=1; if(noPublicName(dd.brandId)&&!(await ensurePublicName(dd.brandId))) return; } } }
   if(ids.length&&!(await freshenStatus(ids))) return;
-  const todo=ids.filter(id=>{ const d=ix().deal.get(id); return d&&!d.manualOnly&&!d.sentDate&&(force?(!hasDraft(d)||d.draftState==="agent"):!hasDraft(d)); }); const skipped=ids.length-todo.length;
+  const todo=ids.filter(id=>{ const d=ix().deal.get(id); return d&&!d.manualOnly&&!formNoMsg(d)&&!d.sentDate&&(force?(!hasDraft(d)||d.draftState==="agent"):!hasDraft(d)); }); const skipped=ids.length-todo.length;
   if(!aiAvailable()){ toast("The Alchemist isn't available in this view"); return; }
   if(!todo.length){ toast(force?"Nothing to redraft — these are sent or hand-edited":"All selected rows already have a message"); return; }
   if(todo.length>=10&&!window.confirm((force?"Redraft ":"Draft ")+todo.length+" messages?\n\nThis uses about "+todo.length+" AI credits (1 per message). Rows you already like can be left as they are.")) return;
