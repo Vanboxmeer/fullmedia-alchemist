@@ -344,6 +344,8 @@ function classify(raw: any, tmap: Map<string, any>, bmap: Map<string, any>, toda
       const pr = draftProblem(draft); if (pr) return { ...base, kind: "blocked", route, reason: "Held: the draft is not sent because " + pr + ". Edit it or regenerate it.", lint: pr };
       if (route.route === "form") { const need = formNeeds(t, d); if (need) return { ...base, kind: "blocked", route, reason: "Needs info: this form asks for details you have not given (" + need + "). Fill it yourself, or add the details and mark it done.", lint: "needs_info" }; }
     }
+    // a clean listing form (no CAPTCHA) needs the brand's details, not a written message
+    if (!draft && route.route === "form" && clean(t?.data?.formKind, 20) === "listing" && !t?.data?.formCaptcha) return { ...base, kind: "first", route, reason: "" };
     if (!draft) return { ...base, kind: "blocked", route, reason: "No message written yet." };
     if (route.route === "email" && !base.subject) return { ...base, kind: "blocked", route, reason: "No subject line yet." };
     return { ...base, kind: "first", route, reason: "" };
@@ -422,7 +424,7 @@ function withSig(draft: string, sig: string) {
   if (!closing && dropped && /^[A-Za-z ]+$/.test(dropped)) return body + "\n\n" + dropped + ",\n" + sig;
   return body + (closing ? "\n" : "\n\n") + sig;
 }
-function taskOf(it: Item, r: any, t: any, sig: string, today: string, sendFrom: string, trk: Record<string, { href: string; text?: string }> = {}) {
+function taskOf(it: Item, r: any, t: any, sig: string, today: string, sendFrom: string, trk: Record<string, { href: string; text?: string }> = {}, brandRow: any = null) {
   const d = r.data || {};
   const body = withSig(clean(d.draft, 8000), sig);
   const common = { id: it.id, brand: it.brand, target: it.name, route: it.route.route, today, sendFrom: it.route.route === "email" ? sendFrom : undefined };
@@ -430,7 +432,9 @@ function taskOf(it: Item, r: any, t: any, sig: string, today: string, sendFrom: 
   if (it.kind === "first") {
     return it.route.route === "email"
       ? { ...common, action: "send_email", to: it.route.to, subject: it.subject, htmlBody: toHtml(body, trk), body, instructions: "Send exactly this message from the user's own mail account. Do not change the wording." + LINKS + ACCT + " Then call reach_report_result with outcome \"sent\" and the subject line as evidence. Then, about a minute later, check the inbox for a bounce (see checkBounces)." }
-      : { ...common, action: "submit_web_form", url: it.route.link, message: body, subject: it.subject || undefined, notes: clean(t?.data?.howToPost, 300) || undefined, instructions: "Open the page, fill the form using only this message and the brand details the user's Reach profile gives (never invent details). If the form needs a CAPTCHA, a login, a payment, or fields you cannot fill from this information, STOP and call reach_flag_for_user. After submitting, call reach_report_result with outcome \"submitted\" and the confirmation text on the page as evidence." };
+      : (!clean(d.draft, 20) && clean(t?.data?.formKind, 20) === "listing")
+        ? { ...common, action: "submit_listing_form", url: it.route.link, formFields: clean(t?.data?.formFields, 600) || undefined, notes: clean(t?.data?.howToPost, 300) || undefined, brandDetails: { name: it.brand, website: clean(brandRow?.official_site || brandRow?.data?.officialSite, 200) || undefined, contactName: clean(brandRow?.data?.managerName, 120) || undefined, whatItIs: clean(brandRow?.data?.whatItIs, 500) || undefined, mission: clean(brandRow?.data?.mission, 300) || undefined, audience: clean(brandRow?.data?.targetAudience, 300) || undefined }, instructions: "Open the page and fill the listing form using ONLY brandDetails (never invent details; free options only). Pick the closest category if one is required. If the form shows a price, a CAPTCHA, a login, or asks for something you cannot fill from brandDetails, STOP and call reach_flag_for_user. Press the final submit only if every required field is filled. After submitting, call reach_report_result with outcome \"submitted\" and the confirmation text on the page as evidence." }
+        : { ...common, action: "submit_web_form", url: it.route.link, message: body, subject: it.subject || undefined, notes: clean(t?.data?.howToPost, 300) || undefined, instructions: "Open the page, fill the form using only this message and the brand details the user's Reach profile gives (never invent details). If the form needs a CAPTCHA, a login, a payment, or fields you cannot fill from this information, STOP and call reach_flag_for_user. After submitting, call reach_report_result with outcome \"submitted\" and the confirmation text on the page as evidence." };
   }
   if (it.kind === "reply") {
     return { ...common, action: "send_reply", to: it.route.to, subject: it.subject, htmlBody: toHtml(body, trk), body, originalSubject: it.sentSubject || it.subject, gmailThread: clean(d.gmailThread, 200) || undefined, theirLastMessage: clean(d.responseReceived, 600) || undefined, instructions: "The user read and approved THIS exact reply. First open the existing thread with this person (search the mail for their address and originalSubject) and read their newest message. If their newest message is not the one in theirLastMessage, or it raises prices, budget, a deal, terms, a contract, payment or an invoice, or asks something this reply does not answer, do NOT send: call reach_flag_for_user with kind conversation_changed and say what they wrote. Otherwise send exactly this text as a REPLY inside that thread (use the mail connector's reply, not a new message). Do not change the wording." + LINKS + ACCT + " Then call reach_report_result with outcome \"sent\", the subject line as evidence, and the text you sent as 'message'." };
@@ -682,7 +686,7 @@ async function agentQueue(sc: Scope) {
   const { r, it } = pick;
   const trk = it.kind === "first" && it.route.route === "email" ? await trackLinks(sc.client, it.brand, it.id, clean(flat(r).data?.draft, 8000)) : {};
   const bd = (bmap.get(it.brandId) || {}).data || {};
-  const task = taskOf(it, flat(r), (pick.tm || tmap).get(r.target_id), sigFor(ws, bd), today, acctOf(st, bd, it.brandId).addr, trk);
+  const task = taskOf(it, flat(r), (pick.tm || tmap).get(r.target_id), sigFor(ws, bd), today, acctOf(st, bd, it.brandId).addr, trk, flat(bmap.get(it.brandId) || {}));
   const d3 = Object.assign({}, r.data || {}); d3.agentClaim = { at: Date.now(), kind: it.kind }; d3.updatedAt = Date.now();
   await admin.from("ar_deals").update({ data: d3 }).eq("id", r.id);
   const left = queued - 1;
