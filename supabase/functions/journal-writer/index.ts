@@ -24,7 +24,12 @@ const FACTS = `VERIFIED PRODUCT FACTS (the only things you may say about the pro
 - Campaigns hold a goal and dates. Voice input and hands-free mode exist. Brand settings hold logos, characters, colours and the news or blog page.
 - Free plan: 30 credits a month in Content. Reach free plan: 150 AI credits to try.
 - Reach: finds creators and media, partnership and client contacts, and free communities (it reads each community's rules and drops places that ban promotion). A workbench table holds every prospect with status, a priority score and follow-up dates. Reach drafts messages from your brand facts and you review and approve them. You can send them yourself (copy, or open in your own Gmail), or let your own Claude send the ones you approved from your own mail account, one at a time. Nothing is sent that you did not approve. A Stalled tab lists quiet deals, with snooze, skip-this-step and stop-follow-ups, plus a verify checklist before money or access changes hands.
-DO NOT claim: automatic posting to networks, analytics integrations, specific paid prices, customer numbers, awards, rankings, comparisons with named competitors, guaranteed results.`;
+THE AUTOMATION LOOP (verified; may be described plainly):
+- Fullmedia Alchemist is built as a loop: the Alchemist (with the user's brand facts and approval) creates, gathers and drafts; the user's OWN AI assistant then carries out the approved step in the user's own accounts: it sends approved emails, follow-ups and approved replies and fills web forms (Reach Automation), and it posts approved social posts to Instagram, Facebook, X and LinkedIn through Chrome (Content auto-post). The assistant reports proof back (what was sent, the live link) and the loop continues.
+- Safeguards: nothing is queued unless the user approved that row or post; daily caps and a pause between actions; one task at a time; the assistant never solves CAPTCHAs, logs in with passwords, or pays; social DMs, forum and community posts, and anything about prices or deals stay with the user; a row that looks wrong is handed back to the user.
+- Connecting: Reach gives the user a connector link (shown once, revocable) to add as a custom connector. It has been TESTED WITH CLAUDE ONLY. ChatGPT, Gemini, Perplexity and Mistral Vibe let users add custom connectors by URL (ChatGPT: Business and Enterprise/Edu plans for full support, Pro read-only; Gemini: US personal accounts, 18+; Perplexity: Pro, Max, Enterprise; Mistral Vibe: all plans listed), but Reach has NOT been tested with them. Always say so when naming another assistant. The assistant also needs a way to send mail and open web pages for those tasks; if it cannot, the user does the sending and Reach still finds, drafts and prepares.
+- You may name AI assistants only to explain how to connect or what they require, never to rank them or claim one is better. Do not invent connector features or directory listings.
+DO NOT claim: analytics integrations, specific paid prices, customer numbers, awards, rankings, comparisons with named competitors, guaranteed results.`;
 
 const OWN_FACTS = `OUR OWN CAMPAIGN (true, first hand; you may cite these when they genuinely fit the topic, never change the numbers, never add other numbers about us):
 - In our first three weeks of outreach for Fullmedia Alchemist (October 26 to November 13) we sent 148 emails, filled in 17 contact forms and sent 15 direct messages, and got one reply and no signups.
@@ -257,7 +262,13 @@ Deno.serve(async (req) => {
   const used = new Set((rows || []).map((r) => r.topic_key).filter(Boolean));
   const topic = typeof body.topic === 'string' && body.topic.trim()
     ? { key: 'custom-' + slugify(body.topic).slice(0, 40), brief: body.topic.trim().slice(0, 300), cat: 'playbook' }
-    : TOPICS.find((t) => !used.has(t.key)) || null;
+    : (() => {
+        // one connector/automation-loop series post a week; everything else comes from the normal bank
+        const weekAgo = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10);
+        const seriesRecent = (rows || []).some((r) => r.topic_key && String(r.topic_key).startsWith('loop-') && String(r.published_at) >= weekAgo);
+        const series = seriesRecent ? null : TOPICS.find((t) => t.key.startsWith('loop-') && !used.has(t.key));
+        return series || TOPICS.find((t) => !t.key.startsWith('loop-') && !used.has(t.key)) || null;
+      })();
 
   const links = [
     ...STATIC_POSTS.map((p) => ({ href: `/blog/${p.slug}/`, title: p.title })),
@@ -269,7 +280,7 @@ Deno.serve(async (req) => {
 
   const trend = body.noresearch ? '' : await research();
   const customTopic = typeof body.topic === 'string' && body.topic.trim();
-  const trendLed = !customTopic && !!trend && (made % 2 === 1 || !topic);
+  const trendLed = !customTopic && !!trend && !(topic && String(topic.key).startsWith('loop-')) && (made % 2 === 1 || !topic);
   const trendBlock = trend ? `\n\nCURRENT INTEREST (a quick web check just now; use it only to pick or sharpen the angle and the questions you answer; never quote it, cite it or state any number from it):\n${trend}` : '';
   const brief = trendLed
     ? `Choose ONE topic from the CURRENT INTEREST list below that a small brand, agency or founder would search for AND that clearly fits what Fullmedia Alchemist helps with (social posts from your own brand facts, or Reach outreach). Make it clearly different from every existing post below. Prefer a how-to, checklist or decision guide.${trendBlock}`
