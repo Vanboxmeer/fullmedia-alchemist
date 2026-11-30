@@ -197,6 +197,50 @@ export const STATIC_POSTS: { slug: string; title: string }[] = [
   "title": "Cyber Monday 2026: pick a plan, use a launch code"
  },
  {
+  "slug": "which-ai-assistants-can-run-fullmedia-alchemist",
+  "title": "Not only Claude: which AI assistants can run Reach for you"
+ },
+ {
+  "slug": "reach-with-chatgpt",
+  "title": "Use Reach with ChatGPT"
+ },
+ {
+  "slug": "reach-with-gemini",
+  "title": "Use Reach with Gemini"
+ },
+ {
+  "slug": "reach-with-perplexity-and-mistral-vibe",
+  "title": "Use Reach with Perplexity or Mistral Vibe"
+ },
+ {
+  "slug": "claude-chatgpt-gemini-who-should-run-your-outreach",
+  "title": "Claude, ChatGPT or Gemini: who should run your outreach?"
+ },
+ {
+  "slug": "use-case-launch-an-app-with-free-listings-and-guest-posts",
+  "title": "Launching an app with no ad budget: free listings and guest posts"
+ },
+ {
+  "slug": "use-case-agency-new-client-in-an-afternoon",
+  "title": "Onboard a new client in one afternoon"
+ },
+ {
+  "slug": "use-case-creator-outreach-with-no-budget",
+  "title": "Find creators who fit your audience without paying them"
+ },
+ {
+  "slug": "use-case-local-business-weekly-posting-routine",
+  "title": "A weekly posting routine for a local business"
+ },
+ {
+  "slug": "use-case-holiday-promotion-calendar",
+  "title": "Plan a holiday promotion before the holiday"
+ },
+ {
+  "slug": "use-case-solo-founder-thirty-minute-marketing-day",
+  "title": "Marketing in thirty minutes a day for a solo founder"
+ },
+ {
   "slug": "creative-engine-upgrade",
   "title": "The creative engine, rewritten: posts that stop the scroll"
  },
