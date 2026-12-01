@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alchemist Reach connector: setup and permissions · Fullmedia Alchemist</title>
+<meta name="description" content="Connect Claude or another AI assistant to Alchemist Reach so it can send the outreach you approved, from your own accounts. Setup, permissions, tools and support.">
+<link rel="canonical" href="https://www.fullmediaalchemist.com/connector/">
+<meta property="og:type" content="website"><meta property="og:title" content="Alchemist Reach connector: setup and permissions · Fullmedia Alchemist"><meta property="og:description" content="Connect Claude or another AI assistant to Alchemist Reach so it can send the outreach you approved, from your own accounts. Setup, permissions, tools and support."><meta property="og:url" content="https://www.fullmediaalchemist.com/connector/"><meta property="og:image" content="https://www.fullmediaalchemist.com/assets/og-main.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Fullmedia Alchemist: the Alchemist reading beside a transmutation circle"><meta name="twitter:image" content="https://www.fullmediaalchemist.com/assets/og-main.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0f130c">
+<link rel="icon" href="/assets/logo-mark-32.png" sizes="32x32"><link rel="apple-touch-icon" href="/assets/app-icon-dark-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500;1,9..144,600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/blog/blog.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "Alchemist Reach connector: setup and permissions", "description": "Connect Claude or another AI assistant to Alchemist Reach so it can send the outreach you approved, from your own accounts. Setup, permissions, tools and support.", "url": "https://www.fullmediaalchemist.com/connector/", "dateModified": "2026-10-10"}</script>
+</head><body>
+<header><div class="wrap nav">
+  <a class="brand" href="/"><img src="/assets/logo-mark.svg" alt="" width="26" height="26">Fullmedia <em>Alchemist</em></a>
+  <nav class="navlinks" aria-label="Main"><a href="/">Home</a><a href="/#a-pricing">Pricing</a><a href="/blog/">Journal</a><a href="/#a-faq">FAQ</a></nav>
+  <a class="btn btn-ghost" href="/dashboard/">Sign in</a><a class="btn btn-gold" href="/dashboard/">Start free</a>
+</div></header>
+<main>
+<article>
+  <div class="narrow post-head"><span class="eyebrow">Docs</span><h1>Alchemist Reach <em>connector</em></h1><p class="dek">Let an AI assistant do the sending for outreach you have already approved. Last updated 1 December 2026.</p></div>
+  <div class="narrow prose legal">
+
+<p class="lead">Alchemist Reach finds the creators, outlets and directories worth pitching, drafts each message, and tracks every reply. The connector lets an AI assistant you already use pick up the messages you approved and send them from your own accounts. You review everything first. Nothing is sent that you did not approve.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li>Sends the emails you approved, from the mail account your assistant is signed in to.</li>
+  <li>Fills in free listing forms with your brand details, when the form has no CAPTCHA and no login.</li>
+  <li>Prepares LinkedIn messages in LinkedIn’s own box for you to press Send. It never presses Send.</li>
+  <li>Sends follow-ups and replies you approved, and reports bounces and opt-outs so those addresses are never contacted again.</li>
+  <li>Hands anything it cannot do (CAPTCHA, login, payment, a page that differs from the card) back to you.</li>
+</ul>
+
+<h2>Set it up</h2>
+<p><b>Option 1: sign in (for assistants that support it).</b></p>
+<ol>
+  <li>In your assistant’s connector settings, add a custom connector with this address: <b>https://www.fullmediaalchemist.com/mcp</b></li>
+  <li>Your assistant opens a sign-in page. Sign in to Alchemist Reach, choose All my brands or one brand, and select Allow.</li>
+  <li>In Reach, open Automation, turn it on, and select the messages you want sent.</li>
+</ol>
+<p><b>Option 2: connector link.</b> In Reach, open Automation, Connect Claude, and press Create connector link. In Claude choose Customize, Connectors, Add custom connector, paste the link and leave sign-in off. The link works like a password, is shown once, and can be removed at any time.</p>
+<p>Sign-in uses OAuth 2.0 with PKCE and dynamic client registration. To disconnect, remove the connection under Automation in Reach.</p>
+
+<h2>Tools</h2>
+<ul>
+  <li><b>reach_get_next_task</b>: returns the next approved, due task (send an email, submit a listing form, send a follow-up or reply, or a LinkedIn step). Returns nothing when the queue is empty, Automation is off, or the daily cap is reached.</li>
+  <li><b>reach_report_result</b>: reports what happened with a task (sent, prepared, bounced, opted out, not free, failed).</li>
+  <li><b>reach_flag_for_user</b>: hands a task back to you when a person has to do it.</li>
+  <li><b>reach_add_linkedin_contacts</b>: adds people the assistant read from LinkedIn to your Reach list.</li>
+</ul>
+
+<h2>Safety limits</h2>
+<ul>
+  <li>Every task was approved by you in Reach. The assistant cannot invent tasks or change the wording of a message.</li>
+  <li>It cannot see or change your plan, billing or account settings.</li>
+  <li>It will not solve CAPTCHAs, enter passwords or pay for anything.</li>
+  <li>A daily send cap applies, and a bounced address is blocked everywhere in your workspace.</li>
+  <li>Revoking the connection stops it at once.</li>
+</ul>
+
+<h2>Works with</h2>
+<p>Tested with Claude. Other assistants that support custom MCP connectors with OAuth can use the same address. We list an assistant as working only after we have tested it.</p>
+
+<h2>Privacy and support</h2>
+<p>What the assistant receives and what we keep is explained in our <a href="/privacy/">privacy policy</a>. Our <a href="/terms/">terms</a> apply. Questions or problems: <a href="mailto:brad@unitedpress.media">brad@unitedpress.media</a>. More guides: <a href="/blog/">the Journal</a>.</p>
+
+  </div>
+</article>
+</main>
+<footer><div class="wrap">
+  <span>Fullmedia Alchemist is a tool by <a href="https://unitedpress.media">United Press Media</a>. © 2026 United Press Media.</span>
+  <span><a href="/">Home</a> · <a href="/blog/">Journal</a> · <a href="/compare/">Compare</a> · <a href="/brand-assets.html">Brand assets</a> · <a href="/terms/">Terms</a> · <a href="/privacy/">Privacy</a> · <a href="/dashboard/">Sign in</a></span>
+</div></footer>
+<script src="/assets/site-header.js" defer></script></body></html>
