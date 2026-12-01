@@ -332,4 +332,4 @@ Deno.serve(async (req) => {
   return json({ ok: true, trendLed, researched: !!trend, slug, title: plain(art.title), url: `https://www.fullmediaalchemist.com/blog/${slug}/` });
 });
 
-// redeploy marker 2026-12-01
+// redeploy marker 2026-12-01b
