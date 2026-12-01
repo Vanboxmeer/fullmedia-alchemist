@@ -1226,4 +1226,4 @@ Deno.serve(async (req) => {
   }
 });
 
-// redeploy marker 2026-12-01c
+// redeploy marker 2026-12-01d

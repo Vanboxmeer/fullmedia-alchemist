@@ -66,7 +66,16 @@ ul.lib li span:first-child{min-width:0;overflow-wrap:anywhere}ul.lib li.empty{co
 ul.lib .acts{display:flex;gap:6px;flex-shrink:0}small{color:var(--muted)}
 .libh{font:600 12px var(--body);color:var(--soft);margin:12px 0 6px}
 .below{margin-top:22px}
+@media(min-width:901px){.grid>section[aria-label=Preview]{position:sticky;top:12px;align-self:start}}
 .tiles+label{margin-top:16px}
+details.dt{margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--ground-3)}
+details.dt summary{cursor:pointer;font-weight:600}details.dt[open] summary{margin-bottom:10px}
+.colgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+label.col{display:flex;flex-direction:column;align-items:center;gap:4px;font-weight:400;font-size:12px;margin:0;color:var(--soft)}
+input[type=color]{width:100%;height:34px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--ground-2);cursor:pointer}
+ul.lib li.sel{border-color:var(--gold)}ul.lib li .nm{cursor:pointer;flex:1}
+label.pl{font-weight:400;font-size:13px;margin:10px 0 0;color:var(--soft)}label.pl input[type=range],label.pl select{margin-top:4px}label.pl.chk{display:flex;gap:8px;align-items:center}
+input[type=number]{width:100%;background:var(--ground-3);color:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:inherit}
 
 </style></head><body>
 <header><div class="wrap nav"><a class="brand" href="/">Fullmedia <em>Alchemist</em></a><span class="tag">Loops</span></div></header>
@@ -79,26 +88,51 @@ ul.lib .acts{display:flex;gap:6px;flex-shrink:0}small{color:var(--muted)}
 <div class="tiles" id="tiles" role="group" aria-label="Scenes"></div>
 <label for="prompt">Describe a scene <span class="hint">(optional)</span></label>
 <textarea id="prompt" placeholder="e.g. slow sunset waves for a beach day club, soft pink sky"></textarea>
-<div class="bar" style="margin-top:8px"><button class="btn go" id="aiBtn" type="button">Create new scene with AI</button><button class="btn" id="suggest" type="button">Pick a ready scene from my words</button></div>
+<div class="bar" style="margin-top:8px"><button class="btn go" id="aiBtn" type="button">Create new scene with AI</button><button class="btn" id="aiEdit" type="button">Change this scene with AI</button><button class="btn" id="suggest" type="button">Pick a ready scene from my words</button></div>
 <div class="status" id="aiStatus" role="status"></div>
 <label>Colours</label>
 <div class="chips" id="themes"></div>
+<details class="dt"><summary>Pick every colour yourself</summary><div class="colgrid" id="colGrid"></div><div class="bar"><button class="btn" id="colReset" type="button">Back to the scene's colours</button></div></details>
+<details class="dt" id="layerEd"><summary>Build your own scene (layers)</summary>
+<p class="note" id="layerNone">This is a classic scene. Pick any other scene tile to edit it layer by layer, or start from a blank one.</p>
+<div id="layerTools" style="display:none"><label for="horizon">Horizon height</label><input type="range" id="horizon" min="30" max="90" value="55">
+<ul class="lib" id="layerList"></ul><div id="layerPar"></div>
+<div class="bar"><select id="addType" aria-label="Layer to add"></select><button class="btn" id="addLayer" type="button">Add layer</button></div></div>
+<div class="bar"><button class="btn" id="blankScene" type="button">Start from a blank scene</button></div></details>
 <label for="layers">Layers of immersion: <b id="layersVal">4</b> <span class="hint">(more layers, more going on)</span></label>
 <input type="range" id="layers" min="1" max="5" value="4">
 <div class="row">
-<div><label for="loopLen">Loop length</label>
-<select id="loopLen"><option value="8">8 seconds</option><option value="12" selected>12 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option></select></div>
+<div><label for="loopLen">Loop length <span class="hint">(6 to 60 seconds)</span></label>
+<input type="number" id="loopLen" min="6" max="60" step="1" value="12"></div>
+<div><label for="speed">Motion speed</label>
+<select id="speed"><option value="0.5">Slow</option><option value="1" selected>Normal</option><option value="1.5">Lively</option><option value="2">Fast</option></select></div>
+</div>
+<div class="row">
 <div><label for="fx">Text effect</label>
 <select id="fx"><option value="fade">Fade in</option><option value="type">Typed</option><option value="neon">Neon glow</option><option value="glitch">Glitch</option><option value="rise">Rise up</option></select></div>
+<div><label for="wpos">Text position</label><select id="wpos"><option value="bottom">Bottom</option><option value="middle">Middle</option><option value="top">Top</option></select></div>
 </div>
 <label for="words">Words on screen <span class="hint">(one line at a time, optional)</span></label>
 <textarea id="words" placeholder="Welcome to the golden hour&#10;Sit back. Stay a while."></textarea>
+<div class="row"><div><label for="wcol">Text colour</label><input type="color" id="wcol" value="#ffffff"></div>
+<div><label for="wsize">Text size <b id="wsizeVal">58</b></label><input type="range" id="wsize" min="30" max="110" value="58"></div></div>
 
 <div class="sub"><h3>Sound</h3>
 <div class="row">
 <div><label for="genre">Beat style</label><select id="genre"><option value="none">No beat</option></select></div>
 <div><label for="tex">Texture</label><select id="tex"><option value="none">None</option><option value="ocean">Ocean waves</option><option value="rain">Rain</option><option value="vinyl">Vinyl crackle</option><option value="wind">Soft wind</option></select></div>
 </div>
+<details class="dt"><summary>Design the beat yourself</summary>
+<label for="bBpm">Tempo <b id="bBpmVal">Auto</b></label><input type="range" id="bBpm" min="50" max="170" value="100"><div class="bar" style="margin-top:6px"><button class="btn" id="bBpmAuto" type="button">Auto tempo</button></div>
+<p class="note">Tempo snaps to the nearest speed that fits your loop exactly. Longer loops give finer steps.</p>
+<div class="row"><div><label for="bKey">Key</label><select id="bKey"><option value="-6">-6</option><option value="-5">-5</option><option value="-4">-4</option><option value="-3">-3</option><option value="-2">-2</option><option value="-1">-1</option><option value="0" selected>Original</option><option value="1">+1</option><option value="2">+2</option><option value="3">+3</option><option value="4">+4</option><option value="5">+5</option><option value="6">+6</option></select></div>
+<div><label for="bSwing">Groove</label><select id="bSwing"><option value="">Style default</option><option value="0">Straight</option><option value="0.1">Light swing</option><option value="0.25">Heavy swing</option></select></div></div>
+<div class="row"><div><label for="bCs">Chord sound</label><select id="bCs"><option value="">Style default</option><option value="pad">Soft pad</option><option value="keys">Keys</option><option value="pluck">Pluck</option><option value="stab">Stabs</option></select></div>
+<div><label for="bBass">Bass</label><select id="bBass"><option value="">Style default</option><option value="root">Deep root notes</option><option value="drive">Driving</option><option value="long">Long notes</option><option value="off">No bass</option></select></div></div>
+<div class="row"><div><label for="bKick">Kick drum</label><select id="bKick"><option value="">Style default</option><option value="four">Four on the floor</option><option value="sparse">Sparse</option><option value="none">No kick</option></select></div>
+<div><label for="bHat">Hi-hats</label><select id="bHat"><option value="">Style default</option><option value="off">Off-beat</option><option value="8ths">Steady</option><option value="16ths">Fast</option><option value="none">None</option></select></div></div>
+<div class="row"><div><label for="bSnare">Snare or clap</label><select id="bSnare"><option value="">Style default</option><option value="off">Off</option></select></div><div></div></div>
+</details>
 <div class="bar"><button class="btn" id="shuffle" type="button">New variation</button><button class="btn" id="soundBtn" type="button">Sound on</button></div>
 <div class="note" id="bpmInfo"></div>
 <div class="mix">
@@ -147,16 +181,16 @@ var THEMES={
  neon:{name:'Neon pink',sw:'#ff2a6d',sky:['#0d0221','#3b0a73','#ff2a6d'],sunA:'#fff35c',sunB:'#ff2a6d',acc:'#05d9e8',acc2:'#ff2a6d',ground:'#0d0221',sea:['#ff7ab6','#b3267a','#3a0a5a']},
  daylight:{name:'Daylight',sw:'#4fb7ff',sky:['#4fb7ff','#9ee0ff','#fff3c9'],sunA:'#fff7a8',sunB:'#ffb347',acc:'#00a6a6',acc2:'#ff7a59',ground:'#0e5e6f',sea:['#7fe3ff','#2aa7d8','#0c5a96']}
 };
-var S={style:'waves',spec:null,scene:'waves',recolor:'',layers:4,loop:12,words:'',fx:'fade',playing:true,t0:performance.now(),recording:false,genre:'chill',tex:'ocean',seed:1,mix:{drums:.9,bass:.45,chords:.8,texture:.6,user:.9}};
+var S={style:'waves',spec:null,scene:'waves',recolor:'',pal:null,speed:1,wcol:'#ffffff',wsize:58,wpos:'bottom',layers:4,loop:12,words:'',fx:'fade',playing:true,t0:performance.now(),recording:false,genre:'chill',tex:'ocean',seed:1,mix:{drums:.9,bass:.45,chords:.8,texture:.6,user:.9}};
 
 function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function lerp(a,b,u){return a+(b-a)*u}
 function hex(h){h=h.replace('#','');return[parseInt(h.substr(0,2),16),parseInt(h.substr(2,2),16),parseInt(h.substr(4,2),16)]}
 function mix(a,b,u){var A=hex(a),B=hex(b);return'rgb('+Math.round(lerp(A[0],B[0],u))+','+Math.round(lerp(A[1],B[1],u))+','+Math.round(lerp(A[2],B[2],u))+')'}
 function ramp3(c,u){return u<.5?mix(c[0],c[1],u*2):mix(c[1],c[2],(u-.5)*2)}
-function spd(k){return Math.max(1,Math.round(k*S.loop/12))}
+function spd(k){return Math.max(1,Math.round(k*S.loop/12*S.speed))}
 function wrap(v,m){return((v%m)+m)%m}
-function T(){return THEMES[S.recolor||'sunset']}
+function T(){return S.pal||THEMES[S.recolor||'sunset']}
 
 /* ---------- Synthwave ---------- */
 var synthStars=(function(){var r=rng(7),a=[];for(var i=0;i<90;i++)a.push({x:r()*W,y:r()*H*.5,r:.8+r()*1.8,ph:r(),k:1+Math.floor(r()*3)});return a})();
@@ -311,21 +345,21 @@ function drawWords(c,t,p){
  if(!lines.length)return;
  var n=lines.length,seg=p*n,idx=Math.min(n-1,Math.floor(seg)),u=seg-idx,txt=lines[idx];
  var a=u<.3?u/.3:(u>.85?(1-u)/.15:1);a=Math.max(0,Math.min(1,a));
- var size=58;c.save();
- var sc=c.createLinearGradient(0,H*.7,0,H);sc.addColorStop(0,'rgba(0,0,0,0)');sc.addColorStop(1,'rgba(0,0,0,'+(.45*a)+')');c.fillStyle=sc;c.fillRect(0,H*.7,W,H*.3);
+ var size=S.wsize||58,col=S.wcol||'#ffffff',pos=S.wpos||'bottom';c.save();
+ if(pos==='bottom'){var sc=c.createLinearGradient(0,H*.7,0,H);sc.addColorStop(0,'rgba(0,0,0,0)');sc.addColorStop(1,'rgba(0,0,0,'+(.45*a)+')');c.fillStyle=sc;c.fillRect(0,H*.7,W,H*.3)}
  c.font='600 '+size+'px Fraunces, Georgia, serif';c.textAlign='center';c.textBaseline='middle';
- var x=W/2,y=H*.86,th=T(),fx=S.fx,shown=txt,i;
+ var x=W/2,y=H*(pos==='top'?.14:pos==='middle'?.5:.86),th=T(),fx=S.fx,shown=txt,i;
  if(fx==='type'){var cnt=Math.floor(txt.length*Math.min(1,u/.35));shown=txt.slice(0,cnt);a=u>.85?(1-u)/.15:1}
  if(fx==='rise'){y+=(1-Math.min(1,u/.3))*34}
- if(fx==='neon'){var fl=.88+.12*Math.sin(TAU*p*spd(10));c.shadowColor=th.acc;c.shadowBlur=28;c.globalAlpha=a*fl;c.fillStyle='#fff';c.fillText(shown,x,y);c.shadowBlur=14;c.fillText(shown,x,y);c.restore();return}
+ if(fx==='neon'){var fl=.88+.12*Math.sin(TAU*p*spd(10));c.shadowColor=th.acc;c.shadowBlur=28;c.globalAlpha=a*fl;c.fillStyle=col;c.fillText(shown,x,y);c.shadowBlur=14;c.fillText(shown,x,y);c.restore();return}
  if(fx==='glitch'){
   var r=rng(Math.floor(p*40)+1),act=u<.35||(u>.55&&u<.6);
   c.globalAlpha=a;
-  if(act){var o=6+r()*10;c.fillStyle=th.acc;c.fillText(shown,x-o,y);c.fillStyle=th.acc2;c.fillText(shown,x+o,y);c.fillStyle='#fff';var sl=Math.floor(r()*4);c.save();c.beginPath();c.rect(0,y-size/2+sl*size/4,W,size/4);c.clip();c.fillText(shown,x+o*2,y);c.restore();c.save();c.beginPath();c.rect(0,0,W,y-size/2+sl*size/4);c.rect(0,y-size/2+(sl+1)*size/4,W,H);c.clip();c.fillText(shown,x,y);c.restore()}
-  else{c.fillStyle='#fff';c.fillText(shown,x,y)}
+  if(act){var o=6+r()*10;c.fillStyle=th.acc;c.fillText(shown,x-o,y);c.fillStyle=th.acc2;c.fillText(shown,x+o,y);c.fillStyle=col;var sl=Math.floor(r()*4);c.save();c.beginPath();c.rect(0,y-size/2+sl*size/4,W,size/4);c.clip();c.fillText(shown,x+o*2,y);c.restore();c.save();c.beginPath();c.rect(0,0,W,y-size/2+sl*size/4);c.rect(0,y-size/2+(sl+1)*size/4,W,H);c.clip();c.fillText(shown,x,y);c.restore()}
+  else{c.fillStyle=col;c.fillText(shown,x,y)}
   c.restore();return;
  }
- c.globalAlpha=a;c.shadowColor='rgba(0,0,0,.7)';c.shadowBlur=14;c.fillStyle='#fff';c.fillText(shown,x,y);c.restore();
+ c.globalAlpha=a;c.shadowColor='rgba(0,0,0,.7)';c.shadowBlur=14;c.fillStyle=col;c.fillText(shown,x,y);c.restore();
 }
 
 /* ---------- Generic scene engine (recipes) ---------- */
@@ -487,9 +521,14 @@ LAY.fx=function(E,ly){
  else if(k==='vignette'){var vg=c.createRadialGradient(W/2,H/2,H*.35,W/2,H/2,H*.95);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,.5)');c.fillStyle=vg;c.fillRect(0,0,W,H)}
  else{c.globalAlpha=.035+.03*Math.sin(TAU*E.p*spd(10));c.fillStyle='#fff';c.fillRect(0,0,W,H);c.globalAlpha=1}
 };
+function spL(ly){
+ if(S.speed===1)return ly;var o={},k;for(k in ly)o[k]=ly[k];
+ if(ly.t==='ridge'||ly.t==='skyline'||ly.t==='trees'){var rv=ly.rev==null?(ly.t==='trees'?2:1):ly.rev;if(rv>0)o.rev=Math.max(1,Math.round(rv*S.speed))}
+ return o;
+}
 function drawSpec(c,p,spec){
- var base=(S.recolor&&THEMES[S.recolor])?THEMES[S.recolor]:spec.palette,E={c:c,p:p,pal:base,hz:H*(spec.horizon||.55)};
- for(var i=0;i<spec.layers.length;i++){var ly=spec.layers[i],f=LAY[ly.t];if(!f)continue;if(S.layers<(ly.lv||LV[ly.t]||1))continue;c.save();f(E,ly,i);c.restore();c.shadowBlur=0;c.globalAlpha=1}
+ var base=S.pal||((S.recolor&&THEMES[S.recolor])?THEMES[S.recolor]:spec.palette),E={c:c,p:p,pal:base,hz:H*(spec.horizon||.55)};
+ for(var i=0;i<spec.layers.length;i++){var ly=spec.layers[i],f=LAY[ly.t];if(!f||ly.off)continue;if(S.layers<(ly.lv||LV[ly.t]||1))continue;c.save();f(E,spL(ly),i);c.restore();c.shadowBlur=0;c.globalAlpha=1}
 }
 var PRESETS=[
 {id:'city',name:'Night city rain',horizon:.62,palette:{sky:['#05061a','#141a4a','#3a2a6e'],sunA:'#f3f0ff',sunB:'#9fb4ff',acc:'#32f0ff',acc2:'#ff3fa4',ground:'#05060f',sea:['#1b2250','#10143a','#080a22']},
@@ -525,7 +564,7 @@ function sanitizeSpec(raw){
   if(!l||types.indexOf(l.t)<0)return;var o={t:l.t};
   ['kind'].forEach(function(k){if(typeof l[k]==='string')o[k]=l[k].slice(0,16)});
   [['n',1,150],['h',.04,.45],['drop',-.2,.4],['k',1,7],['tint',0,1],['x',.05,.95],['y',.05,1.05],['r',.03,.3],['rev',0,3],['bands',1,4],['size',.5,2],['lv',1,5]].forEach(function(q){if(l[q[0]]!=null&&isFinite(+l[q[0]]))o[q[0]]=Math.min(q[2],Math.max(q[1],+l[q[0]]))});
-  ['snow','windows','neon','foam','boat','ring'].forEach(function(k){if(typeof l[k]==='boolean')o[k]=l[k]});
+  ['snow','windows','neon','foam','boat','ring','off'].forEach(function(k){if(typeof l[k]==='boolean')o[k]=l[k]});
   if(o.k!=null)o.k=Math.round(o.k);if(o.rev!=null)o.rev=Math.round(o.rev);if(o.n!=null)o.n=Math.round(o.n);if(o.bands!=null)o.bands=Math.round(o.bands);
   layers.push(o)});
  if(layers.length<3)return null;if(layers[0].t!=='sky')layers.unshift({t:'sky'});
@@ -545,11 +584,16 @@ var GEN={
 var CH={M7:[0,4,7,11],m7:[0,3,7,10],d7:[0,4,7,10],M:[0,4,7],m:[0,3,7],s:[0,2,7,12]};
 var SR=44100,TAIL=3;
 function mtof(m){return 440*Math.pow(2,(m-69)/12)}
-function planBeat(gk,L,seed){
- var G=GEN[gk],r=rng(seed*997+13),mid=(G.bpm[0]+G.bpm[1])/2,B=0,best=1e9,b,bpm;
- for(b=1;b<=64;b++){bpm=b*240/L;if(bpm>=G.bpm[0]&&bpm<=G.bpm[1]){var d=Math.abs(bpm-mid);if(d<best){best=d;B=b}}}
+function planBeat(gk,L,seed,ov){
+ ov=ov||{};var G={},kk,r=rng(seed*997+13);for(kk in GEN[gk])G[kk]=GEN[gk][kk];
+ if(ov.swing!=null)G.swing=ov.swing;if(ov.cs)G.cs=ov.cs;if(ov.bass)G.bass=ov.bass;if(ov.hat)G.hat=ov.hat;
+ if(ov.kick==='four')G.kick=[0,4,8,12];else if(ov.kick==='sparse')G.kick=[0,10];else if(ov.kick==='none')G.kick=[];
+ if(ov.snare==='off')G.snare=[];
+ var mid=ov.bpm?ov.bpm:(G.bpm[0]+G.bpm[1])/2,B=0,best=1e9,b,bpm,d;
+ if(ov.bpm){for(b=1;b<=96;b++){bpm=b*240/L;d=Math.abs(bpm-mid);if(bpm>=40&&bpm<=190&&d<best){best=d;B=b}}}
+ else{for(b=1;b<=64;b++){bpm=b*240/L;if(bpm>=G.bpm[0]&&bpm<=G.bpm[1]){d=Math.abs(bpm-mid);if(d<best){best=d;B=b}}}}
  if(!B)B=Math.max(1,Math.round(mid*L/240));
- return{G:G,gk:gk,B:B,bpm:B*240/L,step:L/(B*16),key:G.key[Math.floor(r()*G.key.length)],seed:seed,L:L};
+ return{G:G,gk:gk,B:B,bpm:B*240/L,step:L/(B*16),key:G.key[Math.floor(r()*G.key.length)]+(ov.key||0),seed:seed,L:L};
 }
 function noiseBuf(oc,seed,secs){var n=Math.ceil(secs*oc.sampleRate),b=oc.createBuffer(1,n,oc.sampleRate),d=b.getChannelData(0),r=rng(seed);for(var i=0;i<n;i++)d[i]=r()*2-1;return b}
 function ng(oc,buf,t,dur){var s=oc.createBufferSource();s.buffer=buf;s.start(t,Math.random()*0);s.stop(t+dur);return s}
@@ -652,7 +696,7 @@ function frame(t){
  if(S.spec)drawSpec(ctx,p,S.spec);else if(S.style==='synth')synth(ctx,p);else if(S.style==='pixel')pixel(ctx,p);else waves(ctx,p);
  drawWords(ctx,t,p);
 }
-window.__loops={frame:frame,S:S,THEMES:THEMES,cv:cv,PRESETS:PRESETS,GEN:GEN,planBeat:planBeat,renderStem:renderStem,sanitizeSpec:sanitizeSpec};
+window.__loops={frame:frame,S:S,findScene:function(i){return findScene(i)},THEMES:THEMES,cv:cv,PRESETS:PRESETS,GEN:GEN,planBeat:planBeat,renderStem:renderStem,sanitizeSpec:sanitizeSpec};
 
 var raf=0,pausedAt=0;
 function now(){return(S.playing?performance.now():pausedAt)-S.t0}
@@ -672,13 +716,13 @@ var AIS=[];
 function allScenes(){return AIS.concat(CLASSICS,PRESETS)}
 function findScene(id){var a=allScenes();for(var i=0;i<a.length;i++)if(a[i].id===id)return a[i];return null}
 function thumbDraw(entry,cx){
- var keep={style:S.style,spec:S.spec,recolor:S.recolor,layers:S.layers,words:S.words,loop:S.loop};
- S.recolor='';S.layers=4;S.words='';S.loop=12;
+ var keep={style:S.style,spec:S.spec,recolor:S.recolor,layers:S.layers,words:S.words,loop:S.loop,pal:S.pal,speed:S.speed};
+ S.recolor='';S.layers=4;S.words='';S.loop=12;S.pal=null;S.speed=1;
  if(entry.style){S.style=entry.style;S.spec=null}else{S.style='spec';S.spec=entry}
  cx.save();cx.setTransform(cx.canvas.width/W,0,0,cx.canvas.height/H,0,0);
  try{if(S.spec)drawSpec(cx,.25,S.spec);else if(S.style==='synth')synth(cx,.25);else if(S.style==='pixel')pixel(cx,.25);else waves(cx,.25)}catch(e){}
  cx.restore();
- S.style=keep.style;S.spec=keep.spec;S.recolor=keep.recolor;S.layers=keep.layers;S.words=keep.words;S.loop=keep.loop;
+ S.style=keep.style;S.spec=keep.spec;S.recolor=keep.recolor;S.layers=keep.layers;S.words=keep.words;S.loop=keep.loop;S.pal=keep.pal;S.speed=keep.speed;
 }
 var tilesEl=$('tiles');
 function addTile(entry,front){
@@ -687,11 +731,13 @@ function addTile(entry,front){
  if(front&&tilesEl.firstChild)tilesEl.insertBefore(b,tilesEl.firstChild);else tilesEl.appendChild(b);
  setTimeout(function(){try{thumbDraw(entry,c2.getContext('2d'))}catch(e){}},front?0:40+tilesEl.children.length*60);
 }
+function clone(o){return JSON.parse(JSON.stringify(o))}
 function pickScene(id,keepSound){
  var e=findScene(id);if(!e)return;
- S.scene=id;S.recolor='';
- if(e.style){S.style=e.style;S.spec=null}else{S.style='spec';S.spec=e}
+ S.scene=id;S.recolor='';S.pal=null;
+ if(e.style){S.style=e.style;S.spec=null}else{S.style='spec';S.spec=clone(e)}
  press(tilesEl,id);press($('themes'),'');
+ refreshCols();refreshLayers();
  if(!keepSound&&e.sound){setGenre(e.sound.genre);setTex(e.sound.texture)}
 }
 CLASSICS.concat(PRESETS).forEach(function(e){addTile(e)});
@@ -701,9 +747,9 @@ var tbox=$('themes');
 [['','Original']].concat(Object.keys(THEMES).map(function(k){return[k,THEMES[k].name]})).forEach(function(q){
  var b=document.createElement('button');b.type='button';b.className='chip';b.setAttribute('data-v',q[0]);b.setAttribute('aria-pressed',q[0]===''?'true':'false');
  b.innerHTML='<i style="background:'+(q[0]?THEMES[q[0]].sw:'conic-gradient(#ff6a88,#ffd36b,#5cc6e8,#8a2a9e,#ff6a88)')+'"></i>'+q[1];tbox.appendChild(b)});
-tbox.addEventListener('click',function(e){var b=e.target.closest('.chip');if(!b)return;S.recolor=b.getAttribute('data-v');press(tbox,S.recolor)});
+tbox.addEventListener('click',function(e){var b=e.target.closest('.chip');if(!b)return;S.recolor=b.getAttribute('data-v');S.pal=null;press(tbox,S.recolor);refreshCols()});
 $('layers').addEventListener('input',function(e){S.layers=+e.target.value;$('layersVal').textContent=S.layers});
-$('loopLen').addEventListener('change',function(e){S.loop=+e.target.value;S.t0=performance.now();pausedAt=S.t0;rebuild()});
+$('loopLen').addEventListener('change',function(e){var v=Math.round(+e.target.value);if(!isFinite(v))v=12;v=Math.max(6,Math.min(60,v));e.target.value=v;S.loop=v;S.t0=performance.now();pausedAt=S.t0;rebuild()});
 $('words').addEventListener('input',function(e){S.words=e.target.value});
 $('fx').addEventListener('change',function(e){S.fx=e.target.value});
 $('play').addEventListener('click',function(){
@@ -719,7 +765,7 @@ $('suggest').addEventListener('click',function(){
  else if(/pink|neon|club|party/.test(s))S.recolor='neon';
  else if(/day|bright|sunny|morning|summer|noon/.test(s))S.recolor='daylight';
  else if(/sunset|dusk|golden|evening|warm/.test(s))S.recolor='sunset';
- press(tbox,S.recolor);
+ press(tbox,S.recolor);S.pal=null;refreshCols();
  if(/slow|calm|chill|lounge|quiet/.test(s)){S.loop=20;$('loopLen').value='20';rebuild()}
  if(/busy|lively|party|energetic|fast/.test(s)){S.layers=5;$('layers').value=5;$('layersVal').textContent=5}
  setStatus('Options set from your words. Change anything you like.');
@@ -742,13 +788,16 @@ function ccbFresh(){
  return refreshing;
 }
 function aiStatus(m,err){var el=$('aiStatus');el.textContent=m||'';el.className='status'+(err?' err':'')}
-$('aiBtn').addEventListener('click',function(){
+function runAI(edit){
  var prompt=$('prompt').value.trim();
- if(prompt.length<4){aiStatus('Describe the scene first, for example: slow sunset beach for a day club.',true);return}
- var btn=$('aiBtn');btn.disabled=true;aiStatus('Designing your scene…');
+ if(prompt.length<4){aiStatus(edit?'Say what to change, for example: make it night and add more boats.':'Describe the scene first, for example: slow sunset beach for a day club.',true);return}
+ if(edit&&!S.spec){aiStatus('Pick a scene with layers first (not one of the first three).',true);return}
+ var btn=edit?$('aiEdit'):$('aiBtn');btn.disabled=true;aiStatus(edit?'Changing your scene…':'Designing your scene…');
+ var bodyObj={action:'scene',prompt:prompt};
+ if(edit)bodyObj.base={name:S.spec.name,horizon:S.spec.horizon,palette:S.pal?S.pal:S.spec.palette,layers:S.spec.layers.filter(function(q){return!q.off})};
  ccbFresh().then(function(t){
   if(!t){aiStatus('Sign in to Fullmedia Alchemist first (open the dashboard once), then come back.',true);btn.disabled=false;return}
-  return fetch(SB_URL+'/functions/v1/alchemist-loops-ai',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+t,'content-type':'application/json'},body:JSON.stringify({action:'scene',prompt:prompt})})
+  return fetch(SB_URL+'/functions/v1/alchemist-loops-ai',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+t,'content-type':'application/json'},body:JSON.stringify(bodyObj)})
    .then(function(r){return r.json().catch(function(){return{error:'Unexpected answer.'}}).then(function(j){return{ok:r.ok,j:j}})})
    .then(function(res){
     btn.disabled=false;
@@ -756,10 +805,12 @@ $('aiBtn').addEventListener('click',function(){
     var spec=sanitizeSpec(res.j.scene);if(!spec){aiStatus('That scene could not be built. Try describing it differently.',true);return}
     AIS.unshift(spec);addTile(spec,true);pickScene(spec.id);
     if(spec.words&&spec.words.length&&!S.words){S.words=spec.words.join('\n');$('words').value=S.words}
-    aiStatus('Made "'+spec.name+'". Use Save this look to keep it.');
+    aiStatus((edit?'Changed: "':'Made "')+spec.name+'". Use Save this look to keep it.');
    });
  }).catch(function(){btn.disabled=false;aiStatus('Could not reach the scene designer. Try again.',true)});
-});
+}
+$('aiBtn').addEventListener('click',function(){runAI(false)});
+$('aiEdit').addEventListener('click',function(){runAI(true)});
 
 /* ---------- Sound: beat maker and mixer ---------- */
 var AU={ctx:null,master:null,gains:{},nodes:[],userEl:null,userSrc:null,recDest:null,playing:false,buf:{},plan:null,userName:''};
@@ -805,7 +856,7 @@ function doRebuild(){
  var tok=++rbTok,L=S.loop,jobs=[],pl=null;
  sStatus('Making the sound…');
  try{
-  if(S.genre!=='none'){pl=planBeat(S.genre,L,S.seed);pl.tex=S.tex;['drums','bass','chords'].forEach(function(k){jobs.push(renderStem(k,pl).then(function(b){return[k,b]}))})}
+  if(S.genre!=='none'){pl=planBeat(S.genre,L,S.seed,beatOv());pl.tex=S.tex;['drums','bass','chords'].forEach(function(k){jobs.push(renderStem(k,pl).then(function(b){return[k,b]}))})}
   var pt=planBeat(S.genre==='none'?'chill':S.genre,L,S.seed);pt.tex=S.tex;
   jobs.push(S.tex==='none'?Promise.resolve(['texture',null]):renderStem('texture',pt).then(function(b){return['texture',b]}));
  }catch(e){sStatus('Could not make the sound: '+e.message,true);return}
@@ -856,17 +907,23 @@ function looks(){try{return JSON.parse(localStorage.getItem('loops-looks')||'[]'
 function setLooks(a){try{localStorage.setItem('loops-looks',JSON.stringify(a))}catch(e){}}
 function snapshot(){
  var e=findScene(S.scene);
- return{id:'l'+Date.now(),at:Date.now(),name:(e?e.name:'Look')+(S.words?': '+S.words.split('\n')[0].slice(0,24):''),scene:S.scene,spec:(e&&!e.style&&/^ai-/.test(e.id))?e:null,recolor:S.recolor,layers:S.layers,loop:S.loop,words:S.words,fx:S.fx,genre:S.genre,tex:S.tex,seed:S.seed,mix:S.mix};
+ return{id:'l'+Date.now(),at:Date.now(),name:(S.spec?S.spec.name:(e?e.name:'Look'))+(S.words?': '+S.words.split('\n')[0].slice(0,24):''),scene:S.scene,spec:S.spec?clone(S.spec):null,pal:S.pal,recolor:S.recolor,layers:S.layers,loop:S.loop,speed:S.speed,words:S.words,fx:S.fx,wcol:S.wcol,wsize:S.wsize,wpos:S.wpos,genre:S.genre,tex:S.tex,seed:S.seed,mix:S.mix,beat:S.beat};
 }
 function applyLook(l){
- if(l.spec&&!findScene(l.spec.id)){var sp=sanitizeSpec(l.spec);if(sp){sp.id=l.spec.id;AIS.unshift(sp);addTile(sp,true)}}
+ var sp=null;
+ if(l.spec){sp=sanitizeSpec(l.spec);if(sp){sp.id=l.spec.id||sp.id;if(!findScene(sp.id)){AIS.unshift(clone(sp));addTile(AIS[0],true)}}}
  pickScene(l.scene,true);
- S.recolor=l.recolor||'';press(tbox,S.recolor);
+ if(sp){S.style='spec';S.spec=sp;S.scene=sp.id;press(tilesEl,sp.id)}
+ S.recolor=l.recolor||'';press(tbox,S.recolor);S.pal=l.pal||null;
  S.layers=l.layers||4;$('layers').value=S.layers;$('layersVal').textContent=S.layers;
  S.loop=l.loop||12;$('loopLen').value=String(S.loop);S.t0=performance.now();pausedAt=S.t0;
+ S.speed=l.speed||1;$('speed').value=String(S.speed);
  S.words=l.words||'';$('words').value=S.words;S.fx=l.fx||'fade';$('fx').value=S.fx;
+ S.wcol=l.wcol||'#ffffff';S.wsize=l.wsize||58;S.wpos=l.wpos||'bottom';syncText();
  S.seed=l.seed||1;S.mix=Object.assign({},S.mix,l.mix||{});MIXK.forEach(function(k){$('mix_'+k).value=Math.round(S.mix[k]*100);if(AU.gains[k])AU.gains[k].gain.value=S.mix[k]});
- setGenre(l.genre||'none');setTex(l.tex||'none');
+ S.beat=Object.assign({bpm:0,key:0,swing:null,cs:'',bass:'',hat:'',kick:'',snare:''},l.beat||{});syncBeat();
+ refreshCols();refreshLayers();
+ S.genre=l.genre||'none';gsel.value=S.genre;S.tex=l.tex||'none';tsel.value=S.tex;rebuild();
  setStatus('Look loaded: '+l.name);
 }
 $('saveLook').addEventListener('click',function(){var a=looks();a.unshift(snapshot());setLooks(a.slice(0,60));renderLib();setStatus('Look saved to your library.')});
@@ -932,6 +989,111 @@ $('make').addEventListener('click',function(){
   requestAnimationFrame(loop);
  })();
 });
+
+
+/* ---------- Studio: colours, layers, motion, text, beat designer ---------- */
+var COLK=[['sky0','Sky top'],['sky1','Sky middle'],['sky2','Horizon'],['sunA','Light A'],['sunB','Light B'],['acc','Glow 1'],['acc2','Glow 2'],['ground','Dark shapes'],['sea0','Water far'],['sea1','Water middle'],['sea2','Water near']];
+function effPal(){return S.pal||(S.recolor&&THEMES[S.recolor])||(S.spec?S.spec.palette:THEMES.sunset)}
+function palGet(pl,k){var m=/^(sky|sea)(\d)$/.exec(k);return m?pl[m[1]][+m[2]]:pl[k]}
+var colGrid=$('colGrid'),colIn={};
+COLK.forEach(function(q){var w=document.createElement('label');w.className='col';w.innerHTML='<input type="color" id="col_'+q[0]+'"><span>'+q[1]+'</span>';colGrid.appendChild(w);colIn[q[0]]=w.firstChild;
+ w.firstChild.addEventListener('input',function(){
+  var cur=effPal(),np={sky:cur.sky.slice(),sea:cur.sea.slice(),sunA:cur.sunA,sunB:cur.sunB,acc:cur.acc,acc2:cur.acc2,ground:cur.ground};
+  COLK.forEach(function(z){var v=colIn[z[0]].value,m=/^(sky|sea)(\d)$/.exec(z[0]);if(m)np[m[1]][+m[2]]=v;else np[z[0]]=v});
+  S.pal=np;press(tbox,'__custom');
+ })});
+function refreshCols(){var pl=effPal();COLK.forEach(function(q){var v=palGet(pl,q[0]);if(/^#[0-9a-fA-F]{6}$/.test(v))colIn[q[0]].value=v})}
+$('colReset').addEventListener('click',function(){S.pal=null;S.recolor='';press(tbox,'');refreshCols()});
+
+/* layers */
+var KINDS={body:['sun','moon','planet'],ridge:['peaks','hills','dunes'],skyline:['far','near'],ground:['flat','grid','snow','sand','grass'],trees:['pine','palm','cactus','bare','kelp'],particles:['rain','snow','fireflies','petals','embers','bubbles','dust','lanterns'],sprite:['boat','gulls','ufo','balloon','fish','whale'],clouds:['light','dark','pink'],fx:['scanlines','vignette','flicker']};
+var LNAME={sky:'Sky',stars:'Stars',body:'Sun, moon or planet',aurora:'Aurora',clouds:'Clouds',ridge:'Mountains or hills',skyline:'City skyline',water:'Water and waves',ground:'Ground',trees:'Trees',particles:'Falling or floating things',sprite:'Creature or object',rays:'Light beams',fx:'Finishing effect'};
+var DEF={stars:{n:60},body:{kind:'sun',x:.5,y:.35,r:.1},aurora:{bands:2},clouds:{kind:'light',n:3},ridge:{kind:'hills',h:.2,k:3,tint:.4,rev:1},skyline:{kind:'far',n:18,rev:1},water:{n:4,foam:true},ground:{kind:'flat'},trees:{kind:'pine',n:8,size:1,rev:2},particles:{kind:'dust',n:40},sprite:{kind:'gulls'},rays:{n:6},fx:{kind:'vignette'}};
+var PARAM={
+ stars:[['n','How many',5,150,1]],
+ body:[['x','Left to right',.05,.95,.01],['y','Height',.05,1,.01],['r','Size',.03,.3,.01],['ring','Ring (planets)']],
+ aurora:[['bands','Bands',1,4,1]],
+ clouds:[['n','How many',1,8,1]],
+ ridge:[['h','Height',.04,.45,.01],['drop','Lower or raise',-.2,.4,.01],['k','Bumps',1,7,1],['tint','Fade into sky',0,1,.05],['rev','Scroll speed',0,3,1],['snow','Snow caps']],
+ skyline:[['n','Buildings',6,40,1],['h','Height',.1,.6,.01],['tint','Fade into sky',0,1,.05],['rev','Scroll speed',0,3,1],['windows','Lit windows'],['neon','Neon signs']],
+ water:[['n','Wave rows',2,6,1],['drop','Lower or raise',-.2,.4,.01],['foam','Foam'],['boat','Boat']],
+ ground:[['drop','Lower or raise',-.2,.4,.01]],
+ trees:[['n','How many',2,20,1],['size','Size',.5,2,.05],['rev','Scroll speed',0,3,1],['y','Base height',.3,1.05,.01],['snow','Snow']],
+ particles:[['n','How many',5,150,1]],
+ rays:[['n','Beams',3,12,1]]
+};
+var selL=-1,layerList=$('layerList'),layerPar=$('layerPar');
+function lname(l){return(LNAME[l.t]||l.t)+(l.kind?' ('+l.kind+')':'')}
+function refreshLayers(){
+ var ed=$('layerEd'),has=!!S.spec;
+ $('layerNone').style.display=has?'none':'block';$('layerTools').style.display=has?'block':'none';$('aiEdit').disabled=!has;
+ if(!has){layerList.innerHTML='';layerPar.innerHTML='';selL=-1;return}
+ if(selL>=S.spec.layers.length)selL=-1;
+ $('horizon').value=Math.round((S.spec.horizon||.55)*100);
+ layerList.innerHTML=S.spec.layers.map(function(l,i){
+  return'<li'+(i===selL?' class="sel"':'')+' data-i="'+i+'"><span class="nm" data-a="sel">'+esc(lname(l))+(l.off?' <small>(hidden)</small>':'')+'</span><span class="acts"><button class="mini" data-a="off" title="Show or hide">'+(l.off?'Show':'Hide')+'</button><button class="mini" data-a="up" title="Move back">&uarr;</button><button class="mini" data-a="dn" title="Move forward">&darr;</button><button class="mini" data-a="del" title="Remove">&times;</button></span></li>'}).join('');
+ renderPar();
+}
+function slider(l,i,q){
+ var v=l[q[0]];if(v==null)v=(DEF[l.t]&&DEF[l.t][q[0]]!=null)?DEF[l.t][q[0]]:q[2];
+ if(q.length===2)return'<label class="pl chk"><input type="checkbox" data-k="'+q[0]+'"'+(l[q[0]]?' checked':'')+'> '+q[1]+'</label>';
+ return'<label class="pl">'+q[1]+' <b>'+(+v).toFixed(q[4]<1?2:0)+'</b><input type="range" data-k="'+q[0]+'" min="'+q[2]+'" max="'+q[3]+'" step="'+q[4]+'" value="'+v+'"></label>';
+}
+function renderPar(){
+ if(selL<0||!S.spec){layerPar.innerHTML='<p class="note">Pick a layer to change it. Layers draw back to front.</p>';return}
+ var l=S.spec.layers[selL],h='';
+ if(KINDS[l.t]){h+='<label class="pl">Kind <select data-k="kind">'+KINDS[l.t].map(function(k){return'<option'+((l.kind||KINDS[l.t][0])===k?' selected':'')+'>'+k+'</option>'}).join('')+'</select></label>'}
+ (PARAM[l.t]||[]).forEach(function(q){if(q[0]==='ring'&&(l.kind||'sun')!=='planet')return;h+=slider(l,selL,q)});
+ h+='<label class="pl">Appears from immersion level <b>'+(l.lv||1)+'</b><input type="range" data-k="lv" min="1" max="5" step="1" value="'+(l.lv||1)+'"></label>';
+ layerPar.innerHTML=h;
+}
+layerList.addEventListener('click',function(e){
+ var li=e.target.closest('li');if(!li||!S.spec)return;var i=+li.getAttribute('data-i'),b=e.target.closest('[data-a]'),a=b&&b.getAttribute('data-a'),L=S.spec.layers;
+ if(a==='off')L[i].off=!L[i].off;
+ else if(a==='up'&&i>0){var t=L[i];L[i]=L[i-1];L[i-1]=t;if(selL===i)selL=i-1}
+ else if(a==='dn'&&i<L.length-1){var t2=L[i];L[i]=L[i+1];L[i+1]=t2;if(selL===i)selL=i+1}
+ else if(a==='del'){if(L.length<=1)return;L.splice(i,1);if(selL>=L.length)selL=L.length-1}
+ else selL=i;
+ refreshLayers();
+});
+function parChange(e){
+ var k=e.target.getAttribute('data-k');if(!k||selL<0||!S.spec)return;var l=S.spec.layers[selL],v;
+ if(e.target.type==='checkbox')v=e.target.checked;else if(e.target.tagName==='SELECT')v=e.target.value;else{v=+e.target.value;var b=e.target.parentNode.querySelector('b');if(b)b.textContent=e.target.step&&+e.target.step<1?v.toFixed(2):v}
+ l[k]=v;if(e.type==='change'&&(k==='kind'||e.target.type==='checkbox'))renderPar();
+}
+layerPar.addEventListener('input',parChange);layerPar.addEventListener('change',parChange);
+var addSel=$('addType');Object.keys(LNAME).filter(function(t){return t!=='sky'}).forEach(function(t){var o=document.createElement('option');o.value=t;o.textContent=LNAME[t];addSel.appendChild(o)});
+$('addLayer').addEventListener('click',function(){
+ if(!S.spec)return;var t=addSel.value,o={t:t},d=DEF[t]||{},k;for(k in d)o[k]=d[k];S.spec.layers.push(o);selL=S.spec.layers.length-1;refreshLayers();
+});
+$('horizon').addEventListener('input',function(e){if(S.spec)S.spec.horizon=+e.target.value/100});
+$('blankScene').addEventListener('click',function(){
+ var sp={id:'ai-b'+Date.now(),name:'My scene',horizon:.55,palette:clone(THEMES.sunset),layers:[{t:'sky'},{t:'body',kind:'sun',x:.5,y:.35,r:.1},{t:'clouds',kind:'light',n:3},{t:'water',n:4,foam:true,boat:true}],sound:{genre:'chill',texture:'ocean'},words:[]};
+ delete sp.palette.name;AIS.unshift(sp);addTile(sp,true);pickScene(sp.id);selL=-1;refreshLayers();
+ setStatus('Blank scene ready. Open "Build your own scene" to add and change layers.');
+});
+
+/* motion + text */
+$('speed').addEventListener('change',function(e){S.speed=+e.target.value});
+function syncText(){$('wcol').value=S.wcol;$('wsize').value=S.wsize;$('wsizeVal').textContent=S.wsize;$('wpos').value=S.wpos}
+$('wcol').addEventListener('input',function(e){S.wcol=e.target.value});
+$('wsize').addEventListener('input',function(e){S.wsize=+e.target.value;$('wsizeVal').textContent=S.wsize});
+$('wpos').addEventListener('change',function(e){S.wpos=e.target.value});
+
+/* beat designer */
+function beatOv(){var b=S.beat,o={};if(b.bpm)o.bpm=b.bpm;if(b.key)o.key=b.key;if(b.swing!=null)o.swing=b.swing;['cs','bass','hat','kick','snare'].forEach(function(k){if(b[k])o[k]=b[k]});return o}
+var BSEL={cs:'bCs',bass:'bBass',hat:'bHat',kick:'bKick',snare:'bSnare'};
+Object.keys(BSEL).forEach(function(k){$(BSEL[k]).addEventListener('change',function(e){S.beat[k]=e.target.value;rebuild()})});
+$('bSwing').addEventListener('change',function(e){S.beat.swing=e.target.value===''?null:+e.target.value;rebuild()});
+$('bKey').addEventListener('change',function(e){S.beat.key=+e.target.value;rebuild()});
+$('bBpm').addEventListener('input',function(e){S.beat.bpm=+e.target.value;$('bBpmVal').textContent=S.beat.bpm+' BPM (target)';rebuild()});
+$('bBpmAuto').addEventListener('click',function(){S.beat.bpm=0;syncBeat();rebuild()});
+function syncBeat(){
+ var b=S.beat;Object.keys(BSEL).forEach(function(k){$(BSEL[k]).value=b[k]||''});$('bSwing').value=b.swing==null?'':String(b.swing);$('bKey').value=String(b.key||0);
+ $('bBpm').value=b.bpm||100;$('bBpmVal').textContent=b.bpm?b.bpm+' BPM (target)':'Auto';
+}
+S.beat={bpm:0,key:0,swing:null,cs:'',bass:'',hat:'',kick:'',snare:''};S.speed=1;S.pal=null;S.wcol='#ffffff';S.wsize=58;S.wpos='bottom';
+syncBeat();syncText();refreshCols();refreshLayers();
 setGenre('chill');setTex('ocean');
 })();
 

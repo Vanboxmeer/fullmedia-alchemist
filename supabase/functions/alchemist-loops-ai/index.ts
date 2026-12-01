@@ -69,9 +69,10 @@ function cleanSpec(raw: Any): Any | null {
     if (l.k !== undefined) o.k = Math.round(num(l.k, 1, 7, 2));
     if (l.tint !== undefined) o.tint = num(l.tint, 0, 1, 0.3);
     if (l.x !== undefined) o.x = num(l.x, 0.05, 0.95, 0.5);
-    if (l.y !== undefined) o.y = num(l.y, 0.05, 0.95, 0.3);
+    if (l.y !== undefined) o.y = num(l.y, 0.05, 1.05, 0.3);
     if (l.r !== undefined) o.r = num(l.r, 0.03, 0.3, 0.1);
-    if (l.rev !== undefined) o.rev = Math.round(num(l.rev, 1, 3, 1));
+    if (l.rev !== undefined) o.rev = Math.round(num(l.rev, 0, 3, 1));
+    if (l.lv !== undefined) o.lv = Math.round(num(l.lv, 1, 5, 1));
     if (l.bands !== undefined) o.bands = Math.round(num(l.bands, 1, 4, 2));
     if (l.size !== undefined) o.size = num(l.size, 0.5, 2, 1);
     if (typeof l.snow === 'boolean') o.snow = l.snow;
@@ -123,6 +124,8 @@ Deno.serve(async (req: Request) => {
     if (clip(body.action, 12) !== 'scene') return json({ error: 'Unknown action.' }, 400);
     const prompt = clip(body.prompt, 500);
     if (prompt.length < 4) return json({ error: 'Describe the scene you want first.' }, 400);
+    let baseText = '';
+    if (body.base && typeof body.base === 'object') { try { baseText = JSON.stringify(body.base).slice(0, 4000); } catch { baseText = ''; } }
     if (!ANTHROPIC_KEY) return json({ error: 'AI is not switched on yet.' }, 503);
     const { data: okRate } = await supabase.rpc('cc_rate_take', { p_bucket: 'loops_ai', p_key: userId, p_limit: 30, p_window_secs: 3600 });
     if (okRate !== true) return json({ error: 'That is a lot of scenes this hour. Try again later.' }, 429);
@@ -148,7 +151,7 @@ Deno.serve(async (req: Request) => {
             properties: {
               t: { type: 'string', enum: LAYER_TYPES }, kind: { type: 'string' },
               n: { type: 'integer' }, h: { type: 'number' }, drop: { type: 'number' }, k: { type: 'integer' }, tint: { type: 'number' },
-              x: { type: 'number' }, y: { type: 'number' }, r: { type: 'number' }, rev: { type: 'integer' }, bands: { type: 'integer' }, size: { type: 'number' },
+              x: { type: 'number' }, y: { type: 'number' }, r: { type: 'number' }, rev: { type: 'integer' }, lv: { type: 'integer' }, bands: { type: 'integer' }, size: { type: 'number' },
               snow: { type: 'boolean' }, windows: { type: 'boolean' }, neon: { type: 'boolean' }, foam: { type: 'boolean' }, boat: { type: 'boolean' }, ring: { type: 'boolean' },
             },
             required: ['t'],
@@ -165,7 +168,7 @@ Deno.serve(async (req: Request) => {
       body: JSON.stringify({
         model: MODEL, max_tokens: 1800,
         system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
-        messages: [{ role: 'user', content: `Scene wanted: ${prompt}` }],
+        messages: [{ role: 'user', content: baseText ? `Current scene recipe (JSON):\n${baseText}\n\nChange it as asked, keep what is not mentioned, and return the full new recipe. Change requested: ${prompt}` : `Scene wanted: ${prompt}` }],
         tools: [{ name: 'scene_recipe', description: 'Return the scene recipe.', input_schema: schema }],
         tool_choice: { type: 'tool', name: 'scene_recipe' },
       }),
