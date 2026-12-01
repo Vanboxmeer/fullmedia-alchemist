@@ -446,7 +446,7 @@ LAY.ground=function(E,ly,i){
   for(j=0;j<N;j++){var u=wrap(j+m*E.p,N)/N;y=top+(H-top)*Math.pow(u,2.3);c.moveTo(0,y);c.lineTo(W,y)}
   for(j=-14;j<=14;j++){c.moveTo(W/2,top);c.lineTo(W/2+j*150,H)}c.stroke();c.shadowBlur=0;return}
  var c1,c2;
- if(kind==='snow'){c1='#eaf2ff';c2='#b9cde8'}else if(kind==='sand'){c1=mix(pl.sea[0],pl.sunA,.35);c2=mix(pl.sea[1],pl.ground,.3)}
+ if(kind==='snow'){var tn=ly.tint||0;c1=mix('#eaf2ff',pl.sky[1],tn);c2=mix('#b9cde8',pl.sky[0],tn)}else if(kind==='sand'){c1=mix(pl.sea[0],pl.sunA,.35);c2=mix(pl.sea[1],pl.ground,.3)}
  else if(kind==='grass'){c1=mix(pl.ground,'#3f8f4a',.55);c2=mix(pl.ground,'#1f5a2e',.6)}
  else{c1=mix(pl.ground,pl.sky[1],.18);c2=mix(pl.ground,pl.sky[0],.1)}
  g=c.createLinearGradient(0,top,0,H);g.addColorStop(0,c1);g.addColorStop(1,c2);c.fillStyle=g;c.fillRect(0,top,W,H-top);
@@ -549,6 +549,8 @@ var PRESETS=[
  layers:[{t:'sky'},{t:'body',kind:'sun',x:.62,y:.5,r:.12},{t:'clouds',kind:'pink',n:3},{t:'sprite',kind:'balloon'},{t:'skyline',kind:'far',n:24,tint:.5,rev:1},{t:'skyline',kind:'near',n:9,h:.3,windows:true,rev:2},{t:'ground',kind:'flat'},{t:'particles',kind:'lanterns',n:10},{t:'fx',kind:'vignette'}],sound:{genre:'house',texture:'none'}},
 {id:'reef',name:'Coral reef',horizon:.5,palette:{sky:['#0a4c7a','#0e78a8','#2fb5c9'],sunA:'#ffe8a8',sunB:'#ff9a6a',acc:'#6df0ff',acc2:'#ff6aa8',ground:'#052a3e',sea:['#1a8ab0','#0e5a86','#06304e']},
  layers:[{t:'sky'},{t:'rays',n:7},{t:'ridge',kind:'hills',h:.18,k:3,tint:.6,drop:.3,rev:1},{t:'sprite',kind:'whale'},{t:'sprite',kind:'fish'},{t:'ground',kind:'sand',drop:.36},{t:'trees',kind:'kelp',n:12,size:1.1,rev:1},{t:'particles',kind:'bubbles',n:40},{t:'fx',kind:'vignette'}],sound:{genre:'chill',texture:'ocean'}},
+{id:'xmas',name:'Christmas evening',horizon:.64,palette:{sky:['#070d2a','#1b2a5c','#7a3b5c'],sunA:'#fff4cf',sunB:'#ffc15a',acc:'#ffd36b',acc2:'#ff4d4d',ground:'#0b1424',sea:['#8fa6cc','#617ba8','#3e5282']},
+ layers:[{t:'sky'},{t:'stars',n:80},{t:'body',kind:'moon',x:.78,y:.2,r:.07},{t:'ridge',kind:'peaks',snow:true,h:.26,k:2,tint:.6,rev:1},{t:'ridge',kind:'hills',h:.16,k:3,tint:.3,drop:.05,snow:true,rev:1},{t:'skyline',kind:'near',n:16,h:.14,windows:true,tint:.15,rev:2,lv:2},{t:'ground',kind:'snow',drop:.05,tint:.62},{t:'trees',kind:'pine',n:9,size:1.3,snow:true,rev:2},{t:'particles',kind:'lanterns',n:14,lv:3},{t:'particles',kind:'snow',n:90,lv:3},{t:'fx',kind:'vignette',lv:4}],sound:{genre:'holiday',texture:'vinyl'}},
 {id:'lanterns',name:'Lantern festival',horizon:.66,palette:{sky:['#080a24','#241446','#6a2a5a'],sunA:'#fff3c8',sunB:'#ff9a4a',acc:'#ffd36b',acc2:'#ff6a8a',ground:'#05040f',sea:['#3a1f5a','#1f1040','#0c0722']},
  layers:[{t:'sky'},{t:'stars',n:70},{t:'body',kind:'moon',x:.2,y:.25,r:.07},{t:'ridge',kind:'hills',h:.2,k:2,tint:.5,rev:1},{t:'water',n:3,foam:false},{t:'particles',kind:'lanterns',n:18},{t:'particles',kind:'fireflies',n:14},{t:'fx',kind:'vignette'}],sound:{genre:'tropical',texture:'none'}}
 ];
@@ -579,6 +581,7 @@ var GEN={
  chill:{name:'Downtempo',bpm:[84,104],swing:.1,cs:'pad',key:[57,53,52,55],prog:[[0,'M7'],[9,'m7'],[5,'M7'],[7,'s']],kick:[0,10],snare:[4,12],hat:'8ths',bass:'root',wave:'sine'},
  synth:{name:'Synthwave',bpm:[96,112],swing:0,cs:'pad',arp:true,key:[57,55,52,53],prog:[[9,'m'],[5,'M'],[0,'M'],[7,'M']],kick:[0,4,8,12],snare:[4,12],hat:'16ths',bass:'drive',wave:'saw'},
  tropical:{name:'Tropical',bpm:[96,110],swing:.05,cs:'pluck',key:[57,55,50,52],prog:[[0,'M'],[5,'M'],[7,'M'],[5,'M']],kick:[0,6,8],snare:[4,12],hat:'off',bass:'root',wave:'sine'},
+ holiday:{name:'Cosy holiday (chimes)',bpm:[72,92],swing:.12,cs:'keys',arp:true,key:[53,55,50],prog:[[0,'M7'],[9,'m7'],[5,'M7'],[7,'d7']],kick:[0,10],snare:[],hat:'8ths',bass:'root',wave:'sine'},
  ambient:{name:'Ambient (no drums)',bpm:[60,84],swing:0,cs:'pad',key:[57,53,52,55],prog:[[0,'M7'],[4,'m7'],[5,'M7'],[7,'s']],kick:[],snare:[],hat:'none',bass:'long',wave:'sine'}
 };
 var CH={M7:[0,4,7,11],m7:[0,3,7,10],d7:[0,4,7,10],M:[0,4,7],m:[0,3,7],s:[0,2,7,12]};
@@ -1017,7 +1020,7 @@ var PARAM={
  ridge:[['h','Height',.04,.45,.01],['drop','Lower or raise',-.2,.4,.01],['k','Bumps',1,7,1],['tint','Fade into sky',0,1,.05],['rev','Scroll speed',0,3,1],['snow','Snow caps']],
  skyline:[['n','Buildings',6,40,1],['h','Height',.1,.6,.01],['tint','Fade into sky',0,1,.05],['rev','Scroll speed',0,3,1],['windows','Lit windows'],['neon','Neon signs']],
  water:[['n','Wave rows',2,6,1],['drop','Lower or raise',-.2,.4,.01],['foam','Foam'],['boat','Boat']],
- ground:[['drop','Lower or raise',-.2,.4,.01]],
+ ground:[['drop','Lower or raise',-.2,.4,.01],['tint','Snow: blend into night',0,1,.05]],
  trees:[['n','How many',2,20,1],['size','Size',.5,2,.05],['rev','Scroll speed',0,3,1],['y','Base height',.3,1.05,.01],['snow','Snow']],
  particles:[['n','How many',5,150,1]],
  rays:[['n','Beams',3,12,1]]
