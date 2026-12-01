@@ -37,6 +37,9 @@ verify_jwt = false
 [functions.manage-ccb-subscription]
 verify_jwt = false
 
+[functions.alchemist-loops-ai]
+verify_jwt = false
+
 [functions.reach-agent]
 verify_jwt = false
 
