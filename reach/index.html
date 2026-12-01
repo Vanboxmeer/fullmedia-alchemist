@@ -2675,6 +2675,26 @@ async function boot(){
   }catch(e){ viewerIsAdmin=true; WS=""; }
   activeCols().forEach(sub);
   setTimeout(()=>{ if(state.loading){ state.loading=false; scheduleRender(); } },2500);
+  try{ oauthConnectCheck(); }catch(e){}
+}
+/* An AI assistant (ChatGPT, Gemini, Claude...) asks to connect to Reach: the user approves it here. */
+async function oauthConnectCheck(){
+  const q=new URLSearchParams(location.search), req=q.get("oauth_req"); if(!req) return;
+  const R=await reachApi(); if(!R||!R.agent) return;
+  const info=await R.agent("oauth_info",{req});
+  const bye=()=>{ try{ history.replaceState(null,"",location.pathname); }catch(e){} closeModal(); };
+  if(!info||!info.ok){ openModal('<h3 style="margin:0 0 8px">Connect an assistant</h3><p style="font-size:13px">'+esc((info&&info.error)||"This request could not be read.")+'</p><div style="margin-top:12px"><button class="btn" id="ocX">Close</button></div>'); document.getElementById("ocX").addEventListener("click",bye); return; }
+  const opts='<option value="">All my brands</option>'+(info.brands||[]).map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+'</option>').join("");
+  openModal('<h3 style="margin:0 0 8px">Connect '+esc(info.clientName)+' to Reach?</h3>'
+    +'<p style="font-size:13px;margin:0 0 8px">'+esc(info.clientName)+' (returning to <b>'+esc(info.redirectHost)+'</b>) will be able to ask Reach for your <b>approved</b> tasks, send them from your own accounts, and report results back. Nothing unapproved is ever handed over, and you can switch it off any time in Automation.</p>'
+    +'<label style="font-size:12px;color:var(--muted,#777)">Which brands</label><div><select id="ocBrand" style="width:100%;margin:4px 0 12px">'+opts+'</select></div>'
+    +'<div style="display:flex;gap:8px"><button class="btn primary" id="ocYes">Allow</button><button class="btn" id="ocNo">Deny</button></div>');
+  const go=async(approve)=>{ const y=document.getElementById("ocYes"), n=document.getElementById("ocNo"); y.disabled=n.disabled=true;
+    const r=await R.agent("oauth_approve",{req,approve,brandId:document.getElementById("ocBrand").value||""});
+    if(r&&r.ok&&r.redirect){ location.href=r.redirect; return; }
+    y.disabled=n.disabled=false; toast((r&&r.error)||"Could not finish the connection"); };
+  document.getElementById("ocYes").addEventListener("click",()=>go(true));
+  document.getElementById("ocNo").addEventListener("click",()=>go(false));
 }
 function wireChrome(){
   wireTopnav();

@@ -114,6 +114,34 @@
   ],
   "rewrites": [
     {
+      "source": "/mcp",
+      "destination": "https://tpqvvrdglnsdljdpzwfl.supabase.co/functions/v1/reach-agent"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/:path*",
+      "destination": "https://tpqvvrdglnsdljdpzwfl.supabase.co/functions/v1/reach-agent/.well-known/oauth-protected-resource"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "https://tpqvvrdglnsdljdpzwfl.supabase.co/functions/v1/reach-agent/.well-known/oauth-protected-resource"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server",
+      "destination": "https://tpqvvrdglnsdljdpzwfl.supabase.co/functions/v1/reach-agent/.well-known/oauth-authorization-server"
+    },
+    {
+      "source": "/oauth/register",
+      "destination": "https://tpqvvrdglnsdljdpzwfl.supabase.co/functions/v1/reach-agent/register"
+    },
+    {
+      "source": "/oauth/authorize",
+      "destination": "https://tpqvvrdglnsdljdpzwfl.supabase.co/functions/v1/reach-agent/authorize"
+    },
+    {
+      "source": "/oauth/token",
+      "destination": "https://tpqvvrdglnsdljdpzwfl.supabase.co/functions/v1/reach-agent/token"
+    },
+    {
       "source": "/:code",
       "has": [
         {

@@ -871,14 +871,14 @@ const MCP_INSTRUCTIONS =
   "ACCOUNT CHECK: every email task names sendFrom. Before the first send, and whenever unsure, confirm the mail account you are signed into is exactly that address; if not, send nothing and call reach_flag_for_user with kind wrong_account. " +
   "BOUNCES: after each email send, and whenever get_next_task returns checkBounces, look in the inbox for delivery-failure notices (from:mailer-daemon, subject 'Delivery Status Notification'). If one names an address you emailed, call reach_report_result with outcome bounced, the task id, and the reason in plain words. Never resend to a bounced address. OPT-OUTS: in the same inbox check, also look for REAL replies (not out-of-office or auto-replies) from the addresses you emailed. If a person asks to stop, unsubscribe, be removed, says they are not interested, or answers rudely, call reach_report_result with outcome opted_out, the task id, and their exact words in evidence. Never reply to them and never write to them again.";
 const TOOLS = [
-  { name: "reach_get_next_task", description: "Get the next approved, due outreach task (send an email, submit a web form, send a follow-up, or send an approved reply, or prepare / check a LinkedIn message). Returns nothing if automation is off, the daily limit is reached, or you must wait.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
-  { name: "reach_report_result", description: "Report what happened with a task. outcome: sent (email, follow-up or reply sent), prepared (LinkedIn text is in the box, NOT sent), checked (LinkedIn: no reply yet), submitted (web form submitted), replied_seen (they already replied — nothing sent), not_free (the place charges money — nothing submitted; put the price in 'cost' and the page's wording in 'evidence'), failed, needs_user, opted_out (they asked us to stop, said not interested, or replied rudely: put their exact words in evidence; they are never contacted again and nothing is sent back), bounced (the email came back undeliverable — put the bounce reason in 'reason'; the address is then blocked for all users). Include proof in 'evidence' (subject line sent, or the form's confirmation text). For follow-ups also include the text you sent as 'message'.", inputSchema: { type: "object", properties: { id: { type: "string" }, outcome: { type: "string", enum: ["sent", "submitted", "replied_seen", "not_free", "failed", "needs_user", "bounced", "opted_out"] }, evidence: { type: "string" }, cost: { type: "string" }, message: { type: "string" }, reason: { type: "string" } }, required: ["id", "outcome"], additionalProperties: false } },
-  { name: "reach_add_linkedin_contacts", description: "Finish a linkedin_import task (read only). Pass contacts: the people you read, each with name, profileUrl (linkedin.com/in/...), headline, company, location, about, connected (true/false) and, if you read a conversation, lastMessage {from: me|them, text, date}. If you could not confirm the LinkedIn account or LinkedIn warned you, pass problem (plain words) and kind (li_identity or li_restricted) with an empty list. Nothing is messaged: the user accepts or declines each person in Alchemist Reach.", inputSchema: { type: "object", properties: { contacts: { type: "array", items: { type: "object" } }, problem: { type: "string" }, kind: { type: "string" } }, additionalProperties: false } },
-  { name: "reach_flag_for_user", description: "Hand a task back to the user because a person has to do it (CAPTCHA, login, payment, a field you can't fill, or anything unexpected). Say why in plain words.", inputSchema: { type: "object", properties: { id: { type: "string" }, kind: { type: "string", enum: ["captcha", "login", "payment", "missing_info", "mismatch", "wrong_account", "other"] }, reason: { type: "string" } }, required: ["id", "reason"], additionalProperties: false } },
+  { name: "reach_get_next_task", title: "Get next approved Reach task", annotations: { title: "Get next approved Reach task", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }, description: "Get the next approved, due outreach task (send an email, submit a web form, send a follow-up, or send an approved reply, or prepare / check a LinkedIn message). Returns nothing if automation is off, the daily limit is reached, or you must wait.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "reach_report_result", title: "Report a Reach task result", annotations: { title: "Report a Reach task result", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }, description: "Report what happened with a task. outcome: sent (email, follow-up or reply sent), prepared (LinkedIn text is in the box, NOT sent), checked (LinkedIn: no reply yet), submitted (web form submitted), replied_seen (they already replied — nothing sent), not_free (the place charges money — nothing submitted; put the price in 'cost' and the page's wording in 'evidence'), failed, needs_user, opted_out (they asked us to stop, said not interested, or replied rudely: put their exact words in evidence; they are never contacted again and nothing is sent back), bounced (the email came back undeliverable — put the bounce reason in 'reason'; the address is then blocked for all users). Include proof in 'evidence' (subject line sent, or the form's confirmation text). For follow-ups also include the text you sent as 'message'.", inputSchema: { type: "object", properties: { id: { type: "string" }, outcome: { type: "string", enum: ["sent", "submitted", "replied_seen", "not_free", "failed", "needs_user", "bounced", "opted_out"] }, evidence: { type: "string" }, cost: { type: "string" }, message: { type: "string" }, reason: { type: "string" } }, required: ["id", "outcome"], additionalProperties: false } },
+  { name: "reach_add_linkedin_contacts", title: "Add LinkedIn contacts to Reach", annotations: { title: "Add LinkedIn contacts to Reach", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }, description: "Finish a linkedin_import task (read only). Pass contacts: the people you read, each with name, profileUrl (linkedin.com/in/...), headline, company, location, about, connected (true/false) and, if you read a conversation, lastMessage {from: me|them, text, date}. If you could not confirm the LinkedIn account or LinkedIn warned you, pass problem (plain words) and kind (li_identity or li_restricted) with an empty list. Nothing is messaged: the user accepts or declines each person in Alchemist Reach.", inputSchema: { type: "object", properties: { contacts: { type: "array", items: { type: "object" } }, problem: { type: "string" }, kind: { type: "string" } }, additionalProperties: false } },
+  { name: "reach_flag_for_user", title: "Hand a Reach task back to the user", annotations: { title: "Hand a Reach task back to the user", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }, description: "Hand a task back to the user because a person has to do it (CAPTCHA, login, payment, a field you can't fill, or anything unexpected). Say why in plain words.", inputSchema: { type: "object", properties: { id: { type: "string" }, kind: { type: "string", enum: ["captcha", "login", "payment", "missing_info", "mismatch", "wrong_account", "other"] }, reason: { type: "string" } }, required: ["id", "reason"], additionalProperties: false } },
 ];
 async function mcp(req: Request, body: any) {
   const sc = await keyScope(req);
-  if (!sc) return J({ jsonrpc: "2.0", id: body?.id ?? null, error: { code: -32001, message: "Key not recognised or revoked. Make a new one in Alchemist Reach → Automation." } }, 401);
+  if (!sc) return new Response(JSON.stringify({ jsonrpc: "2.0", id: body?.id ?? null, error: { code: -32001, message: "Key not recognised or revoked. Make a new one in Alchemist Reach → Automation." } }), { status: 401, headers: { ...CORS, "content-type": "application/json", "www-authenticate": 'Bearer resource_metadata="' + PUBLIC_ORIGIN + '/.well-known/oauth-protected-resource/mcp"' } });
   const id = body.id, m = String(body.method || "");
   const ok = (result: unknown) => J({ jsonrpc: "2.0", id, result });
   if (m === "notifications/initialized" || m.startsWith("notifications/")) return new Response(null, { status: 202, headers: CORS });
@@ -1108,8 +1108,105 @@ async function appAction(u: any, client: string, body: any) {
   return { ok: false, error: "Unknown action" };
 }
 
+// ================= sign-in for assistants that need OAuth (additive; the key link keeps working) =================
+// The access token we hand out is an ordinary Reach agent key (rak_...), so keyScope() accepts it and revoking it in Automation works.
+const PUBLIC_ORIGIN = "https://www.fullmediaalchemist.com";
+function subPath(req: Request) { const p = new URL(req.url).pathname; const i = p.indexOf("/reach-agent"); const s = i >= 0 ? p.slice(i + "/reach-agent".length) : p; return s || "/"; }
+const b64u = (u8: Uint8Array) => { let s = ""; u8.forEach((x) => (s += String.fromCharCode(x))); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const rnd = (n: number) => b64u(crypto.getRandomValues(new Uint8Array(n)));
+async function sha256b64u(s: string) { return b64u(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))); }
+function okRedirect(u: string) {
+  try { const x = new URL(u); if (x.hash) return false; if (/^(javascript|data|file|blob|vbscript|about):$/i.test(x.protocol)) return false;
+    if (x.protocol === "https:") return true;
+    if (x.protocol === "http:") return ["localhost", "127.0.0.1", "[::1]"].includes(x.hostname);
+    return /^[a-z][a-z0-9+.-]*:$/i.test(x.protocol); // app schemes such as cursor:// or vscode://
+  } catch { return false; }
+}
+const withQuery = (u: string, q: Record<string, string>) => { const x = new URL(u); Object.entries(q).forEach(([k, v]) => { if (v !== "") x.searchParams.set(k, v); }); return x.toString(); };
+async function oauthRoute(req: Request, path: string) {
+  const jr = (o: unknown, status = 200, h: Record<string, string> = {}) => new Response(JSON.stringify(o), { status, headers: { ...CORS, "content-type": "application/json", "cache-control": "no-store", ...h } });
+  if (req.method === "GET" && path.startsWith("/.well-known/oauth-protected-resource")) return jr({ resource: PUBLIC_ORIGIN + "/mcp", authorization_servers: [PUBLIC_ORIGIN], bearer_methods_supported: ["header"], scopes_supported: ["reach"], resource_name: "Fullmedia Alchemist Reach" });
+  if (req.method === "GET" && (path.startsWith("/.well-known/oauth-authorization-server") || path.startsWith("/.well-known/openid-configuration"))) return jr({ issuer: PUBLIC_ORIGIN, authorization_endpoint: PUBLIC_ORIGIN + "/oauth/authorize", token_endpoint: PUBLIC_ORIGIN + "/oauth/token", registration_endpoint: PUBLIC_ORIGIN + "/oauth/register", response_types_supported: ["code"], grant_types_supported: ["authorization_code"], code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"], scopes_supported: ["reach"] });
+  if (path === "/register" && req.method === "POST") {
+    const b: any = await req.json().catch(() => ({}));
+    const uris: string[] = Array.isArray(b.redirect_uris) ? b.redirect_uris.map((x: unknown) => String(x)).slice(0, 5) : [];
+    if (!uris.length || !uris.every(okRedirect)) return jr({ error: "invalid_redirect_uri", error_description: "Give 1 to 5 valid redirect URIs." }, 400);
+    const since = new Date(Date.now() - 3600_000).toISOString();
+    const { count } = await admin.from("ar_oauth_clients").select("client_id", { count: "exact", head: true }).gte("created_at", since);
+    if ((count || 0) > 300) return jr({ error: "temporarily_unavailable", error_description: "Too many registrations. Try again later." }, 429);
+    const client_id = "rc_" + rnd(18), client_name = clean(b.client_name, 80) || "AI assistant";
+    const { error } = await admin.from("ar_oauth_clients").insert({ client_id, client_name, redirect_uris: uris });
+    if (error) return jr({ error: "server_error" }, 500);
+    return jr({ client_id, client_name, redirect_uris: uris, grant_types: ["authorization_code"], response_types: ["code"], token_endpoint_auth_method: "none" }, 201);
+  }
+  if (path === "/authorize" && req.method === "GET") {
+    const q = new URL(req.url).searchParams;
+    const client_id = q.get("client_id") || "", redirect_uri = q.get("redirect_uri") || "", state = q.get("state") || "";
+    const { data: c } = await admin.from("ar_oauth_clients").select("client_id,redirect_uris").eq("client_id", client_id).maybeSingle();
+    const uris: string[] = Array.isArray((c as any)?.redirect_uris) ? (c as any).redirect_uris : [];
+    if (!c || !uris.includes(redirect_uri)) return new Response("This sign-in link is not valid (unknown app or address).", { status: 400, headers: { ...CORS, "content-type": "text/plain" } });
+    const fail = (e: string) => Response.redirect(withQuery(redirect_uri, { error: e, state }), 302);
+    if (q.get("response_type") !== "code") return fail("unsupported_response_type");
+    const challenge = q.get("code_challenge") || "";
+    if (!challenge || (q.get("code_challenge_method") || "") !== "S256" || challenge.length < 43 || challenge.length > 128) return fail("invalid_request");
+    const id = rnd(24);
+    const { error } = await admin.from("ar_oauth_requests").insert({ id, client_id, redirect_uri, state: clean(state, 500), code_challenge: challenge });
+    if (error) return fail("server_error");
+    return new Response(null, { status: 302, headers: { ...CORS, location: PUBLIC_ORIGIN + "/reach/?oauth_req=" + id, "cache-control": "no-store" } });
+  }
+  if (path === "/token" && req.method === "POST") {
+    const ct = req.headers.get("content-type") || "";
+    const raw = await req.text();
+    let b: Record<string, string> = {};
+    try { b = ct.includes("json") ? JSON.parse(raw) : Object.fromEntries(new URLSearchParams(raw)); } catch { return jr({ error: "invalid_request" }, 400); }
+    if (b.grant_type !== "authorization_code") return jr({ error: "unsupported_grant_type" }, 400);
+    const code = clean(b.code, 200), verifier = clean(b.code_verifier, 200);
+    if (!code || verifier.length < 43) return jr({ error: "invalid_request" }, 400);
+    const { data: r } = await admin.from("ar_oauth_requests").select("*").eq("code_hash", await sha256(code)).maybeSingle();
+    const row: any = r;
+    if (!row || row.status !== "approved" || new Date(row.expires_at).getTime() < Date.now()) return jr({ error: "invalid_grant" }, 400);
+    if (row.client_id !== b.client_id || row.redirect_uri !== b.redirect_uri) return jr({ error: "invalid_grant" }, 400);
+    if ((await sha256b64u(verifier)) !== row.code_challenge) return jr({ error: "invalid_grant" }, 400);
+    const { data: used } = await admin.from("ar_oauth_requests").update({ status: "used" }).eq("id", row.id).eq("status", "approved").select("id");
+    if (!used || !used.length) return jr({ error: "invalid_grant" }, 400);
+    const { data: cl } = await admin.from("ar_oauth_clients").select("client_name").eq("client_id", row.client_id).maybeSingle();
+    const label = "Connected: " + clean((cl as any)?.client_name, 50);
+    await admin.from("ar_agent_keys").update({ revoked_at: new Date().toISOString() }).eq("client_id", row.workspace_client).eq("label", label).is("revoked_at", null);
+    const key = newKey();
+    const { error } = await admin.from("ar_agent_keys").insert({ client_id: row.workspace_client, brand_id: row.brand_id, label, key_hash: await sha256(key), key_prefix: key.slice(0, 8), created_by: row.approved_by });
+    if (error) return jr({ error: "server_error" }, 500);
+    return jr({ access_token: key, token_type: "Bearer", scope: "reach" });
+  }
+  return jr({ error: "not_found" }, 404);
+}
+// consent screen actions (signed-in user, from the Reach page)
+async function oauthApp(u: any, client: string, body: any) {
+  const id = clean(body.req, 80);
+  const { data: r } = await admin.from("ar_oauth_requests").select("id,client_id,redirect_uri,state,status,expires_at").eq("id", id).maybeSingle();
+  const row: any = r;
+  if (!row || row.status !== "pending" || new Date(row.expires_at).getTime() < Date.now()) return { ok: false, error: "This sign-in request expired. Start the connection again from your assistant." };
+  const { data: cl } = await admin.from("ar_oauth_clients").select("client_name").eq("client_id", row.client_id).maybeSingle();
+  if (body.action === "oauth_info") {
+    const { data: brs } = await admin.from("ar_brands").select("*").eq("client_id", client).is("archived_at", null);
+    const brands = (brs || []).map((b: any) => ({ id: b.id, name: clean(flat(b).name || b.name, 80) })).filter((b: any) => b.name);
+    let host = ""; try { host = new URL(row.redirect_uri).hostname || new URL(row.redirect_uri).protocol; } catch { /* ignore */ }
+    return { ok: true, clientName: clean((cl as any)?.client_name, 80) || "AI assistant", redirectHost: host, brands };
+  }
+  if (body.approve !== true) {
+    await admin.from("ar_oauth_requests").update({ status: "denied" }).eq("id", id).eq("status", "pending");
+    return { ok: true, redirect: withQuery(row.redirect_uri, { error: "access_denied", state: row.state || "" }) };
+  }
+  let brand: string | null = null;
+  if (body.brandId) { const { data: b } = await admin.from("ar_brands").select("id").eq("id", String(body.brandId)).eq("client_id", client).maybeSingle(); if (!b) return { ok: false, error: "Brand not found" }; brand = (b as any).id; }
+  const code = rnd(32);
+  const { data: upd } = await admin.from("ar_oauth_requests").update({ status: "approved", workspace_client: client, brand_id: brand, approved_by: u.uid, code_hash: await sha256(code), expires_at: new Date(Date.now() + 600_000).toISOString() }).eq("id", id).eq("status", "pending").select("id");
+  if (!upd || !upd.length) return { ok: false, error: "This sign-in request was already used." };
+  return { ok: true, redirect: withQuery(row.redirect_uri, { code, state: row.state || "" }) };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  { const sp = subPath(req); if (sp.startsWith("/.well-known/") || sp === "/register" || sp === "/authorize" || sp === "/token") { try { return await oauthRoute(req, sp); } catch (e) { console.error("reach-agent oauth", e); return J({ error: "server_error" }, 500); } } }
   if (req.method === "GET") return new Response("Alchemist Reach agent connector. POST only.", { status: 405, headers: { ...CORS, allow: "POST, OPTIONS" } });
   if (req.method !== "POST") return J({ ok: false, error: "POST only" }, 405);
   const raw = await req.text();
@@ -1121,6 +1218,7 @@ Deno.serve(async (req) => {
     if (!u) return J({ ok: false, error: "Sign in again" }, 401);
     const client = u.isAdmin && body.clientId ? String(body.clientId) : u.client;
     if (!client) return J({ ok: false, error: "No workspace on this account" }, 403);
+    if (body.action === "oauth_info" || body.action === "oauth_approve") return J(await oauthApp(u, client, body));
     return J(await appAction(u, client, body));
   } catch (e) {
     console.error("reach-agent", e);
