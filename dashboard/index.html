@@ -3086,6 +3086,7 @@ function postCardHtml(p, i) {
     <div class="post-body">
       <div class="post-top"><span class="card-badge pill ${fin || seal ? 'idle' : cls}">${fin ? 'Transmuting…' : seal ? 'Sealed' : esc(stageLabel(p, st))}</span><span class="post-date${dueIn(p) != null && dueIn(p) < 0 ? ' late' : isDueSoon(p) ? ' soon' : ''}">${dueLabel(p) ? `<b>${esc(dueLabel(p))}</b> · ` : ''}${esc(fmtDate(p.scheduled_date))}</span>${!fin && !seal ? `<button type="button" class="card-menu" data-a="menu" aria-label="More post actions">${icons.dots}</button>` : ''}</div>
       ${p.post_idea ? `<div class="post-idea">${esc(p.post_idea)}</div>` : ''}
+      ${loopOf(p) ? `<div class="post-link small"><span class="tag">Ambient loop · ${esc(LOOP_SHAPES[loopOf(p).shape] || 'Wide 16:9')}</span> <a href="#" data-a="lopen">${loopOf(p).recipe ? 'Open the loop studio' : 'Design the loop'}</a></div>` : ''}
       ${vmodeOf(p) && (p.media_urls || []).length ? `<div class="post-link small"><span class="tag">${vmodeOf(p) === 'short' ? 'Short video' : 'Prepared for video'}</span> <a href="#" data-a="vopen">${vmodeOf(p) === 'short' ? 'Make the video' : 'Open the slides'}</a></div>` : ''}
       ${p.real_time_event_tag ? `<div class="post-brief" title="${esc(p.real_time_event_tag)}"><b>Post brief${p.event_start_date ? ' · ' + esc(fmtDate(p.event_start_date)) : ''}</b>${esc(p.real_time_event_tag)}</div>` : ''}
       <div class="caption">${esc(p.post_copy || '')}</div>
@@ -3156,6 +3157,7 @@ function wirePostCards(root) {
     };
     $('[data-a="copy"]', card).onclick = () => copyCaption(p());
     const ct = $('[data-a="copytitle"]', card); if (ct) ct.onclick = () => copyTitle(p());
+    { const lo = $('[data-a="lopen"]', card); if (lo) lo.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openLoopStudio(p()); }; }
     { const vo = $('[data-a="vopen"]', card); if (vo) vo.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openVideoStudio(p(), vmodeOf(p()) === 'short' ? 'video' : 'prepared'); }; }
     { const dl = $('[data-a="dl"]', card); if (dl) dl.onclick = (e) => { e.stopPropagation(); downloadImages(p()); }; }
     { const ie = $('[data-a="imged"]', card); if (ie) ie.onclick = (e) => { e.stopPropagation(); openImageEditor(p(), +($('.media', card).dataset.idx || 0)); }; }
@@ -3169,6 +3171,7 @@ function wirePostCards(root) {
         <button type="button" data-m="vplan">${icons.spark} Video plan <span class="muted small">(TikTok, Reels)</span></button>
         <button type="button" data-m="vprep">${icons.spark} Prepared for video <span class="muted small">(9:16 slides)</span></button>
         <button type="button" data-m="vmake">${icons.spark} Make the video <span class="muted small">(paid plans)</span></button>
+        <button type="button" data-m="loop">${icons.spark} Make an ambient loop <span class="muted small">(video, free)</span></button>
         <button type="button" data-m="fmts">${icons.spark} Other formats <span class="muted small">(text, thread, poll)</span></button>
         <button type="button" data-m="redo">${icons.spark} Redo the whole post</button>
         <div class="sep"></div>
@@ -3186,6 +3189,7 @@ function wirePostCards(root) {
           m.querySelector('[data-m="vplan"]').onclick = () => openVideoPlan(p());
           m.querySelector('[data-m="vprep"]').onclick = () => openVideoStudio(p(), 'prepared');
           m.querySelector('[data-m="vmake"]').onclick = () => openVideoStudio(p(), 'video');
+          m.querySelector('[data-m="loop"]').onclick = () => openLoopStudio(p());
           m.querySelector('[data-m="fmts"]').onclick = () => openPostFormats(p());
           m.querySelector('[data-m="download"]').onclick = () => downloadImages(p());
           m.querySelector('[data-m="slides"]').onclick = () => openSlides(p());
@@ -3840,10 +3844,36 @@ function saveVmode(skus, mode) {
   try { const m = vmMap(); skus.forEach((k) => { if (mode) m[k] = mode; else delete m[k]; }); localStorage.setItem(VM_KEY, JSON.stringify(m)); } catch (e) {}
   return api('alchemist-video-plan', { body: { action: 'set_mode', brand: S.brand, skus, mode: mode || '' } }).catch(() => null);
 }
-function outMode() { return S.out === 'prepared' || S.out === 'short' ? S.out : 'standard'; }
+function outMode() { return S.out === 'prepared' || S.out === 'short' || S.out === 'loop' ? S.out : 'standard'; }
+/* Ambient loops (2026-12-01): a loop is designed in the browser (/loops/), never sent to a server. Only the small recipe (<1 KB) is kept, per post. */
+const LM_KEY = 'fa-loopmap';
+const LOOP_SHAPES = { wide: 'Wide 16:9', portrait: 'Portrait 9:16', square: 'Square 1:1', feed: 'Feed 4:5' };
+function lmMap() { try { return JSON.parse(localStorage.getItem(LM_KEY) || '{}') || {}; } catch (e) { return {}; } }
+function loopOf(p) { return (p && lmMap()[p.sku]) || null; }
+function saveLoopPlan(skus, shape) { try { const m = lmMap(); skus.forEach((k) => { m[k] = Object.assign({}, m[k] || {}, { shape }); }); localStorage.setItem(LM_KEY, JSON.stringify(m)); } catch (e) {} }
+function saveLoopRecipe(sku, recipe) { try { const m = lmMap(); m[sku] = { shape: (recipe && recipe.shape) || (m[sku] && m[sku].shape) || 'wide', recipe, at: Date.now() }; localStorage.setItem(LM_KEY, JSON.stringify(m)); } catch (e) {} }
+function openLoopStudio(p, shapeIn) {
+  const lm = loopOf(p) || {}, sh = LOOP_SHAPES[shapeIn] ? shapeIn : (LOOP_SHAPES[lm.shape] ? lm.shape : 'wide');
+  const bd = S.brandData || {}, ds = bd.design_system || {}, pal = ds.palette || {};
+  const cols = [pal.ground, pal.accent, pal.primary, pal.secondary, bd.primary_color, bd.card_bg].filter((c, i, a) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) && a.indexOf(c) === i);
+  const idea = String(p.post_idea || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  let frame = null;
+  const onMsg = (ev) => {
+    if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
+    const m = ev.data || {};
+    if (m.type === 'loops-ready') frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), recipe: lm.recipe || null }, location.origin);
+    else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); try { renderCampaign(); } catch (e) {} toast('Loop saved to this post.', 'ok'); }
+    else if (m.type === 'loops-close') sheet.close();
+  };
+  window.addEventListener('message', onMsg);
+  const sheet = openSheet({ title: 'Ambient loop · ' + LOOP_SHAPES[sh], body: '<iframe title="Ambient loop studio" src="/loops/?embed=1&shape=' + sh + '" style="width:100%;height:100%;border:0;display:block;background:#0f130c"></iframe>', onClose: () => window.removeEventListener('message', onMsg) });
+  sheet.el.style.width = 'min(1100px,100vw)';
+  const b = sheet.el.querySelector('.sheet-body'); b.style.padding = '0'; b.style.overflow = 'hidden';
+  frame = sheet.el.querySelector('iframe');
+}
 function canMakeVideo() { return !!S.isAdmin || !isFreePlan(); }
 function outFieldHtml(id) {
-  return `<div class="field out-field"><span class="label">Output</span><div class="seg" id="${id}" role="group" aria-label="Output"><button type="button" data-o="standard">Post</button><button type="button" data-o="prepared">Prepared for video</button><button type="button" data-o="short">Short video</button></div><span class="hint" id="${id}H"></span></div>`;
+  return `<div class="field out-field"><span class="label">Output</span><div class="seg" id="${id}" role="group" aria-label="Output"><button type="button" data-o="standard">Post</button><button type="button" data-o="prepared">Prepared for video</button><button type="button" data-o="short">Short video</button><button type="button" data-o="loop">Ambient loop video</button></div><span class="hint" id="${id}H"></span><div class="seg" id="${id}S" role="group" aria-label="Video shape" style="display:none;margin-top:8px"><button type="button" data-s="wide">Wide 16:9</button><button type="button" data-s="portrait">Portrait 9:16</button><button type="button" data-s="square">Square 1:1</button><button type="button" data-s="feed">Feed 4:5</button></div></div>`;
 }
 function wireOutField(id, onChange) {
   const el = document.getElementById(id); if (!el) return;
@@ -3851,12 +3881,17 @@ function wireOutField(id, onChange) {
     standard: 'Pictures and a caption, ready to post.',
     prepared: 'Vertical 9:16 slides with empty spots for text and stickers, plus a slot sheet. On every plan, no extra credits.',
     short: 'Also writes a video plan for each post (+1 credit each), then you make the video from the post. Paid plans.',
+    loop: 'Calm moving scenes with music, made on your device, for YouTube, Shorts, TikTok or ads. Pick a shape, then design it from the post. No extra credits.',
   };
   const paint = () => {
     const m = outMode();
     $$('[data-o]', el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.o === m)));
     const h = document.getElementById(id + 'H'); if (h) h.textContent = HINT[m];
+    const sg = document.getElementById(id + 'S');
+    if (sg) { sg.style.display = m === 'loop' ? 'inline-flex' : 'none'; $$('[data-s]', sg).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === (S.loopShape || 'wide')))); }
   };
+  const sgEl = document.getElementById(id + 'S');
+  if (sgEl) $$('[data-s]', sgEl).forEach((b) => b.onclick = () => { S.loopShape = b.dataset.s; paint(); if (onChange) onChange(); });
   $$('[data-o]', el).forEach((b) => b.onclick = () => {
     const o = b.dataset.o;
     if (o === 'short' && !canMakeVideo()) { toast('Short video is part of the paid plans. “Prepared for video” works on every plan.', 'info', 7000); return; }
@@ -3868,6 +3903,12 @@ function wireOutField(id, onChange) {
 async function applyOutput(skus) {
   const mode = outMode(); S.out = 'standard';
   if (mode === 'standard' || !skus || !skus.length) return;
+  if (mode === 'loop') {
+    saveLoopPlan(skus, S.loopShape || 'wide');
+    try { renderCampaign(); } catch (e) {}
+    toast(`Ambient loop added to ${skus.length} post${skus.length === 1 ? '' : 's'} (${LOOP_SHAPES[S.loopShape || 'wide']}). On a post, choose “Design the loop”.`, 'ok', 9000);
+    return;
+  }
   await saveVmode(skus, mode);
   try { renderCampaign(); } catch (e) {}
   if (mode !== 'short') return;
