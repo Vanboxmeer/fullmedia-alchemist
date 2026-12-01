@@ -1225,3 +1225,5 @@ Deno.serve(async (req) => {
     return J({ ok: false, error: "Something went wrong" }, 500);
   }
 });
+
+// redeploy marker 2026-12-01

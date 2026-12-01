@@ -331,3 +331,5 @@ Deno.serve(async (req) => {
   if (e1) return json({ error: 'insert failed: ' + e1.message }, 500);
   return json({ ok: true, trendLed, researched: !!trend, slug, title: plain(art.title), url: `https://www.fullmediaalchemist.com/blog/${slug}/` });
 });
+
+// redeploy marker 2026-12-01
