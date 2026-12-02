@@ -2896,11 +2896,11 @@ function campChatHtml(c) {
           <textarea class="textarea" id="csNotes" rows="2" maxlength="2000" placeholder='e.g. "3 posts about our weekend brunch menu" or "1 post for Friday about the new collection"'></textarea>
         </div>
         <div><button type="button" class="plist-toggle" id="csListT" style="margin-top:0">☰ One post per event, product or link</button><div id="csList"></div></div>
+        ${outFieldHtml('csOut')}
         <div class="cs-bar">
           <div class="stepper" id="csHow"><button type="button" id="csMinus" aria-label="Fewer">−</button><output id="csCnt">${defCount}</output><button type="button" id="csPlus" aria-label="More">+</button></div>
           <div class="field"><div class="seg" id="csFmt"><button type="button" data-f="single">Single</button><button type="button" data-f="carousel">Carousel</button><button type="button" data-f="mixed">Mixed</button></div>${carNHtml()}</div>
         </div>
-        ${outFieldHtml('csOut')}
         <section class="finetune" id="csFine" aria-label="Fine-tune">
           <div class="ft-head">Fine-tune <span class="muted small">optional: shape the words and pictures</span></div>
           <div class="grid2" style="margin-top:14px">
@@ -4871,11 +4871,11 @@ function openCreateMore(c) {
     body: `<div class="stack">
       <div class="field"><label for="cmNote">Anything different this time? <span class="muted">(optional)</span></label><textarea class="textarea" id="cmNote" maxlength="2000" placeholder="e.g. Focus on the weekend event, shorter captions"></textarea></div>
       <div><button type="button" class="plist-toggle" id="cmListT" style="margin-top:0">☰ One post per event, product or link</button><div id="cmList"></div></div>
+      ${outFieldHtml('cmOut')}
       <div class="row" style="gap:24px;flex-wrap:wrap">
         <div class="field" id="cmHow"><span class="label">How many</span><div class="stepper"><button type="button" id="cmMinus" aria-label="Fewer">−</button><output id="cmCnt">${count}</output><button type="button" id="cmPlus" aria-label="More">+</button></div></div>
         <div class="field"><span class="label">Slides per post</span><div class="seg" id="cmFmt"><button type="button" data-f="single">One image</button><button type="button" data-f="carousel">Carousel</button><button type="button" data-f="mixed">Mixed</button></div>${carNHtml()}</div>
       </div>
-      ${outFieldHtml('cmOut')}
       <div class="grid2">
         <div class="field"><label for="cmArt">Art style</label>${artStyleSelectHtml('cmArt', c.art_style || '')}</div>
         <label class="row small" style="margin-top:26px"><input type="checkbox" id="cmQr"${(typeof c.include_qr === 'boolean' ? c.include_qr : qrDefault()) ? ' checked' : ''}> Show a QR code on the images</label>
@@ -5005,11 +5005,11 @@ function openStartIdea(o = {}) {
         <div class="seg" id="siKind" role="group" aria-label="What the posts are about"><button type="button" data-k="general">The idea in general</button><button type="button" data-k="list">Real events, places or products</button></div>
         <span class="hint" id="siKindHint"></span></div>
       <div id="siList"></div>
+      ${outFieldHtml('siOut')}
       <div class="row" style="gap:24px;flex-wrap:wrap">
         <div class="field" id="siHow"><span class="label">How many posts</span><div class="stepper"><button type="button" id="siMinus" aria-label="Fewer">−</button><output id="siCnt">${count}</output><button type="button" id="siPlus" aria-label="More">+</button></div></div>
         <div class="field"><span class="label">Slides per post</span><div class="seg" id="siFmt"><button type="button" data-f="single">One image</button><button type="button" data-f="carousel">Carousel</button><button type="button" data-f="mixed">Mixed</button></div>${carNHtml()}</div>
       </div>
-      ${outFieldHtml('siOut')}
       <div class="field"><label for="siInfo">Anything else I should know? <span class="muted">(optional)</span></label><textarea class="textarea" id="siInfo" maxlength="900" placeholder="Dates, places, an offer, who it’s for, what to avoid…"></textarea></div>
       <div class="grid2">
         <div class="field"><label for="siStart">Start posting</label><input class="input" type="date" id="siStart" value="${todayYmd()}"></div>
