@@ -2426,11 +2426,11 @@ function paintQuick() {
   let n = quickN();
   const draw = () => {
     const kind = quickKind(), shp = quickShape();
-    body.innerHTML = `<div class="field" style="margin-bottom:10px"><div class="seg" id="qKind" role="group" aria-label="Post type"><button type="button" data-k="pictures" aria-pressed="${kind === 'pictures'}">Image or carousel</button><button type="button" data-k="loop" aria-pressed="${kind === 'loop'}">Video (from the post pictures)</button></div>
+    body.innerHTML = `<div class="field" style="margin-bottom:10px"><div class="seg" id="qKind" role="group" aria-label="Post type"><button type="button" data-k="pictures" aria-pressed="${kind === 'pictures'}">Image or carousel</button><button type="button" data-k="loop" aria-pressed="${kind === 'loop'}">Video ad</button></div>
       <div class="seg" id="qShape" role="group" aria-label="Video shape" style="margin-top:8px;display:${kind === 'loop' ? 'inline-flex' : 'none'}">${Object.keys(LOOP_SHAPES).map((k) => `<button type="button" data-s="${k}" aria-pressed="${shp === k}">${LOOP_SHAPES[k]}</button>`).join('')}</div></div>
       <div class="qc-act"><div class="stepper" id="qStep"><button type="button" id="qMinus" aria-label="Fewer posts">−</button><output id="qN">${n}</output><button type="button" id="qPlus" aria-label="More posts">+</button></div>
       <button type="button" class="btn btn-gold btn-lg" id="qGo">${icons.spark} Make ${n} post${n === 1 ? '' : 's'}</button></div>
-      <p class="hint" style="margin-top:8px">${kind === 'loop' ? `Looks at your blog when you press it, then makes one post for each of your newest posts: a caption, one cover picture, and an ambient loop video (${LOOP_SHAPES[shp]}) you finish on your device with your logo, mascot and colours. ✦ ${costOf(n, 'single')} credits. Nothing to type.` : `Looks at your blog when you press it, then makes one 3-image post for each of your newest posts (last 60 days only). ✦ ${costOf(n, QUICK_FMT)} credits. Nothing to type.`}</p>
+      <p class="hint" style="margin-top:8px">${kind === 'loop' ? `Looks at your blog when you press it, then makes one short video ad (${LOOP_SHAPES[shp]}) for each of your newest posts: a script from the article, its own picture moving behind the words, your logo and colours, and the link in the caption. Drawn on your device. ✦ ${n} credit${n === 1 ? '' : 's'}. Nothing to type.` : `Looks at your blog when you press it, then makes one 3-image post for each of your newest posts (last 60 days only). ✦ ${costOf(n, QUICK_FMT)} credits. Nothing to type.`}</p>
       <div id="qNone"></div>`;
     $$('#qKind [data-k]').forEach((b) => b.onclick = () => { quickSet('fa-quick-kind', b.dataset.k); draw(); });
     $$('#qShape [data-s]').forEach((b) => b.onclick = () => { quickSet('fa-quick-shape', b.dataset.s); draw(); });
@@ -2481,7 +2481,7 @@ async function blogFromForm(want) {
   const qLoop = quickKind() === 'loop';
   const fmt = qLoop ? 'single' : QUICK_FMT;
   const fail = (t) => { paintQuick(); err(t); };
-  const cost = costOf(count, fmt);
+  const cost = qLoop ? count : costOf(count, fmt);
   { const sm0 = shortText(cost); if (sm0) return fail(sm0); }
   const start = $('#compStart').value || todayYmd();
   const end = $('#compEnd').value || addDaysYmd(start, Math.max(14, count * 3));
@@ -2511,6 +2511,18 @@ async function blogFromForm(want) {
     } });
     campaign = c.campaign;
     if (brandPlatformNames()) await termsRpc('cc_campaign_set_platforms', { p_campaign: campaign.id, p_platforms: plats }).catch(() => {});
+    if (qLoop) {
+      b.stop(true); S.out = 'ad'; S.loopShape = quickShape();
+      const picks = fresh.slice(0, count);
+      const vr = await makeVideoPosts({ campaign, notes: '', count, items: picks.map((x) => ({ brief: x.title, link: x.url })), plan: null, link: picks[0].url, plats });
+      sealPosts(vr.skus);
+      applyOutput(vr.skus);
+      await loadBrand(S.brand); setBrandChrome();
+      openCampaign(campaign.id);
+      toast(`Done: ✦ ${vr.credits_used} credit${vr.credits_used === 1 ? '' : 's'} → ${vr.created} video${vr.created === 1 ? '' : 's'} from your latest blog posts. Keep this tab open while they are drawn.`, 'ok', 9000);
+      loadProgress(true);
+      return;
+    }
     const toneInstr = [toneInstruction(compTone), captionLengthInstruction(compCapLen)].filter(Boolean);
     const g = await genApi('generate-campaign-content', { body: {
       brand: S.brand, campaignId: campaign.id, count, slidesPerPost: slidesParam(fmt), model: curModel(),
