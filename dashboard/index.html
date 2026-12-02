@@ -3863,7 +3863,7 @@ const LOOP_SHAPES = { wide: 'Wide 16:9', portrait: 'Portrait 9:16', square: 'Squ
 function lmMap() { try { return JSON.parse(localStorage.getItem(LM_KEY) || '{}') || {}; } catch (e) { return {}; } }
 function loopOf(p) { return (p && lmMap()[p.sku]) || null; }
 function saveLoopPlan(skus, shape, extra) { try { const m = lmMap(); skus.forEach((k) => { m[k] = Object.assign({}, m[k] || {}, { shape }, extra || {}); }); localStorage.setItem(LM_KEY, JSON.stringify(m)); } catch (e) {} }
-function saveLoopRecipe(sku, recipe) { try { const m = lmMap(); m[sku] = { shape: (recipe && recipe.shape) || (m[sku] && m[sku].shape) || 'wide', recipe, at: Date.now() }; localStorage.setItem(LM_KEY, JSON.stringify(m)); } catch (e) {} }
+function saveLoopRecipe(sku, recipe) { try { const m = lmMap(); m[sku] = Object.assign({}, m[sku] || {}, { shape: (recipe && recipe.shape) || (m[sku] && m[sku].shape) || 'wide', recipe, at: Date.now() }); localStorage.setItem(LM_KEY, JSON.stringify(m)); } catch (e) {} }
 async function loopAssets() {
   const bd = S.brandData || {}, ds = bd.design_system || {}, fonts = ds.fonts || {};
   const logo = ds.logo_url || bd.logo_url || '';
@@ -3890,7 +3890,7 @@ async function paintLoopBlock(root, p) {
   const lm = loopOf(p) || {}, shp = LOOP_SHAPES[lm.shape] || 'Wide 16:9', v = await loopVideoFor(p.sku), lab = lm.kind === 'ad' ? 'Video ad' : 'Reel';
   if (v && v.blob) {
     const url = URL.createObjectURL(v.blob);
-    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">${(v.size / 1048576).toFixed(1)} MB · made on your device</span></div><video controls loop playsinline preload="metadata" src="${url}" style="width:100%;max-height:380px;border-radius:12px;background:#000"></video><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><a class="btn btn-gold btn-sm" download="${esc(v.name || 'reel.mp4')}" href="${url}">Download video</a><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Edit the reel</button><button type="button" class="btn btn-ghost btn-sm" data-lo="redo">Make it again</button></div>`;
+    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">${(v.size / 1048576).toFixed(1)} MB · made on your device</span></div><video controls loop playsinline preload="metadata" src="${url}" style="width:100%;max-height:380px;border-radius:12px;background:#000"></video><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><a class="btn btn-gold btn-sm" download="${esc(v.name || 'reel.mp4')}" href="${url}">Download video</a><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Edit the ${lm.kind === 'ad' ? 'video' : 'reel'}</button><button type="button" class="btn btn-ghost btn-sm" data-lo="redo">Make it again</button></div>`;
   } else {
     blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">not made yet</span></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-gold btn-sm" data-lo="make">Make the ${lm.kind === 'ad' ? 'video' : 'reel'} (${lm.kind === 'ad' && lm.beats ? adDuration(lm.beats.length) : 15} s)</button><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Customize first</button></div>`;
   }
@@ -4000,7 +4000,7 @@ function openLoopStudio(p, shapeIn, opts) {
     else if (m.type === 'loops-recorded') { toast('Reel ready on this post.', 'ok'); setTimeout(() => { sheet.close(); repaintLoopBlocks(p.sku); try { renderCampaign(); } catch (e) {} nextVideoInQueue(p.sku); }, 1200); }
   };
   window.addEventListener('message', onMsg);
-  const sheet = openSheet({ title: 'Ambient loop · ' + LOOP_SHAPES[sh], body: '<iframe title="Ambient loop studio" allow="autoplay" src="/loops/?embed=1&shape=' + sh + '" style="width:100%;height:100%;border:0;display:block;background:#0f130c"></iframe>', onClose: () => window.removeEventListener('message', onMsg) });
+  const sheet = openSheet({ title: (lm.kind === 'ad' ? 'Short ad · ' : 'Ambient loop · ') + LOOP_SHAPES[sh], body: '<iframe title="Ambient loop studio" allow="autoplay" src="/loops/?embed=1&shape=' + sh + '" style="width:100%;height:100%;border:0;display:block;background:#0f130c"></iframe>', onClose: () => window.removeEventListener('message', onMsg) });
   sheet.el.style.width = 'min(1100px,100vw)';
   const b = sheet.el.querySelector('.sheet-body'); b.style.padding = '0'; b.style.overflow = 'hidden';
   frame = sheet.el.querySelector('iframe');
@@ -5356,7 +5356,7 @@ function exchangeHtml(count, fmt) {
   const dl = dailyLeft();
   const sm = shortText(cost);
   return `<span class="exl" data-exn="${count}" data-exf="${esc(fmt)}" hidden></span>${modelPickerHtml()}<span class="give">✦ ${cost} credit${cost === 1 ? '' : 's'}</span><span class="eq">⇄</span>
-    <span class="get">${count} post${count === 1 ? '' : 's'} · ${slides} slide${slides === 1 ? '' : 's'}${pictureCount(count, fmt) ? ` · ${pictureCount(count, fmt)} ${(S.brandData && S.brandData.scenes_on) ? 'character ' : ''}picture${pictureCount(count, fmt) === 1 ? '' : 's'}` : ''}</span>
+    <span class="get">${isVideoFirst() ? `${count} video${count === 1 ? '' : 's'}` : `${count} post${count === 1 ? '' : 's'} · ${slides} slide${slides === 1 ? '' : 's'}${pictureCount(count, fmt) ? ` · ${pictureCount(count, fmt)} ${(S.brandData && S.brandData.scenes_on) ? 'character ' : ''}picture${pictureCount(count, fmt) === 1 ? '' : 's'}` : ''}`}</span>
     ${sm ? `<span class="short">${esc(sm)} <a href="#" data-getcred style="color:inherit;font-weight:700">Get more credits</a></span>`
       : (left != null ? `<span class="left">${left} left${dl != null && dl < left ? ` · ${dl} today` : bl != null && bl < left ? ` · ${bl} this window` : ''}</span>` : '')}`;
 }
