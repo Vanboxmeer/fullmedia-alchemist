@@ -2642,7 +2642,7 @@ async function createCampaignFromComposer() {
     }
     const toneInstr = [toneInstruction(compTone), captionLengthInstruction(compCapLen)].filter(Boolean);
     const baseInstr = plan ? (plan.instructions || []) : [];
-    const g = await genApi('generate-campaign-content', { body: {
+    const g = isVideoFirst() ? await makeVideoPosts({ campaign, notes: prompt, count, items: useList ? comp.items : null, plan, link, plats }) : await genApi('generate-campaign-content', { body: {
       brand: S.brand, campaignId: campaign.id, count, slidesPerPost: slidesParam(comp.format), model: curModel(),
       template: scene, locationTag: loc, includeLocationTag: locCard,
       ...(useList ? { postBriefs: itemsPayload(comp.items) } : planBriefs(plan).length ? { postBriefs: planBriefs(plan) } : {}),
@@ -2658,7 +2658,7 @@ async function createCampaignFromComposer() {
     sealPosts(g.skus);
     applyOutput(g.skus);
     if (g.scenes_queued) markFinishing(g.skus);
-    if (campaign.ending_slide && g.skus && g.skus.length) { try { await applyEnding(campaign, g.skus); } catch (e) { if (e.status === 401) throw e; } }
+    if (campaign.ending_slide && g.skus && g.skus.length && !g.videoFirst) { try { await applyEnding(campaign, g.skus); } catch (e) { if (e.status === 401) throw e; } }
     await loadBrand(S.brand); setBrandChrome();
     openCampaign(campaign.id);
     const failed = g.media_failed ? ` ${g.media_failed} image${g.media_failed === 1 ? '' : 's'} didn’t render — use Redo on those posts.` : '';
@@ -3855,13 +3855,14 @@ function saveVmode(skus, mode) {
   try { const m = vmMap(); skus.forEach((k) => { if (mode) m[k] = mode; else delete m[k]; }); localStorage.setItem(VM_KEY, JSON.stringify(m)); } catch (e) {}
   return api('alchemist-video-plan', { body: { action: 'set_mode', brand: S.brand, skus, mode: mode || '' } }).catch(() => null);
 }
-function outMode() { return S.out === 'prepared' || S.out === 'short' || S.out === 'loop' ? S.out : 'standard'; }
+function outMode() { return S.out === 'prepared' || S.out === 'short' || S.out === 'loop' || S.out === 'ad' ? S.out : 'standard'; }
+function isVideoFirst() { const m = outMode(); return m === 'ad' || m === 'loop'; }
 /* Ambient loops (2026-12-01): a loop is designed in the browser (/loops/), never sent to a server. Only the small recipe (<1 KB) is kept, per post. */
 const LM_KEY = 'fa-loopmap';
 const LOOP_SHAPES = { wide: 'Wide 16:9', portrait: 'Portrait 9:16', square: 'Square 1:1', feed: 'Feed 4:5' };
 function lmMap() { try { return JSON.parse(localStorage.getItem(LM_KEY) || '{}') || {}; } catch (e) { return {}; } }
 function loopOf(p) { return (p && lmMap()[p.sku]) || null; }
-function saveLoopPlan(skus, shape) { try { const m = lmMap(); skus.forEach((k) => { m[k] = Object.assign({}, m[k] || {}, { shape }); }); localStorage.setItem(LM_KEY, JSON.stringify(m)); } catch (e) {} }
+function saveLoopPlan(skus, shape, extra) { try { const m = lmMap(); skus.forEach((k) => { m[k] = Object.assign({}, m[k] || {}, { shape }, extra || {}); }); localStorage.setItem(LM_KEY, JSON.stringify(m)); } catch (e) {} }
 function saveLoopRecipe(sku, recipe) { try { const m = lmMap(); m[sku] = { shape: (recipe && recipe.shape) || (m[sku] && m[sku].shape) || 'wide', recipe, at: Date.now() }; localStorage.setItem(LM_KEY, JSON.stringify(m)); } catch (e) {} }
 async function loopAssets() {
   const bd = S.brandData || {}, ds = bd.design_system || {}, fonts = ds.fonts || {};
@@ -3886,12 +3887,12 @@ function loopVideoFor(sku) {
 }
 async function paintLoopBlock(root, p) {
   const blk = root && root.querySelector ? root.querySelector('.loopblk') : null; if (!blk || !p) return;
-  const lm = loopOf(p) || {}, shp = LOOP_SHAPES[lm.shape] || 'Wide 16:9', v = await loopVideoFor(p.sku);
+  const lm = loopOf(p) || {}, shp = LOOP_SHAPES[lm.shape] || 'Wide 16:9', v = await loopVideoFor(p.sku), lab = lm.kind === 'ad' ? 'Video ad' : 'Reel';
   if (v && v.blob) {
     const url = URL.createObjectURL(v.blob);
-    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">Reel · ${esc(shp)}</span> <span class="muted">${(v.size / 1048576).toFixed(1)} MB · made on your device</span></div><video controls loop playsinline preload="metadata" src="${url}" style="width:100%;max-height:380px;border-radius:12px;background:#000"></video><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><a class="btn btn-gold btn-sm" download="${esc(v.name || 'reel.mp4')}" href="${url}">Download video</a><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Edit the reel</button><button type="button" class="btn btn-ghost btn-sm" data-lo="redo">Make it again</button></div>`;
+    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">${(v.size / 1048576).toFixed(1)} MB · made on your device</span></div><video controls loop playsinline preload="metadata" src="${url}" style="width:100%;max-height:380px;border-radius:12px;background:#000"></video><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><a class="btn btn-gold btn-sm" download="${esc(v.name || 'reel.mp4')}" href="${url}">Download video</a><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Edit the reel</button><button type="button" class="btn btn-ghost btn-sm" data-lo="redo">Make it again</button></div>`;
   } else {
-    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">Reel · ${esc(shp)}</span> <span class="muted">not made yet</span></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-gold btn-sm" data-lo="make">Make the reel (15 s)</button><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Customize first</button></div>`;
+    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">not made yet</span></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-gold btn-sm" data-lo="make">Make the ${lm.kind === 'ad' ? 'video' : 'reel'} (${lm.kind === 'ad' && lm.beats ? adDuration(lm.beats.length) : 15} s)</button><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Customize first</button></div>`;
   }
   blk.querySelectorAll('[data-lo]').forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openLoopStudio(p, null, { auto: b.dataset.lo === 'make' || b.dataset.lo === 'redo' }); });
 }
@@ -3907,6 +3908,67 @@ async function loopPostSlides(p) {
     } catch (e) {}
   }
   return out;
+}
+
+/* ── Video-first posts (2026-12-02): Format = Video skips pictures. The idea becomes a caption + script (1 credit each,
+   the same "write it for me" used for your own content), the post is saved with no picture, and the video is drawn in the browser. ── */
+function adBeats(copy) {
+  const raw = String(copy || '').replace(/https?:\/\/\S+/g, '').replace(/#\S+/g, '').replace(/\s+/g, ' ').trim();
+  const out = [];
+  (raw.match(/[^.!?]+[.!?]?/g) || []).forEach((x) => {
+    x = x.trim().replace(/[.!?]+$/, ''); if (x.length < 8 || out.length >= 4) return;
+    if (x.length > 88) { const cut = x.lastIndexOf(',', 88) > 30 ? x.lastIndexOf(',', 88) : x.lastIndexOf(' ', 88); x = x.slice(0, cut).trim(); }
+    out.push(x);
+  });
+  return out;
+}
+function adDuration(n) { return Math.max(12, Math.min(40, Math.round(n * 3.4 + 3.2))); }
+function shortUrl(u) { try { const x = new URL(u); return (x.host.replace(/^www\./, '') + (x.pathname === '/' ? '' : x.pathname)).slice(0, 44); } catch (e) { return ''; } }
+async function makeVideoPosts({ campaign, notes, count, items, plan, link, plats }) {
+  const kind = outMode() === 'loop' ? 'loop' : 'ad', shape = S.loopShape || (kind === 'loop' ? 'wide' : 'portrait');
+  let briefs = [];
+  if (items && items.length) briefs = items.map((it) => ({ note: String(it.brief || '').trim(), url: it.link ? normalizeUrl(it.link) : '' }));
+  else if (plan && planBriefs(plan).length) briefs = planBriefs(plan).map((x) => ({ note: x.brief, url: x.link }));
+  else for (let i = 0; i < count; i++) briefs.push({ note: notes, url: link || '' });
+  briefs = briefs.slice(0, 10);
+  const b = brew('Making your videos', ['Reading your idea…', 'Writing the script…', 'Saving the posts…', 'Getting the studio ready…'], 'About ' + Math.max(20, briefs.length * 12) + ' seconds.', { give: `Your idea + ✦ ${briefs.length}`, get: `${briefs.length} video${briefs.length === 1 ? '' : 's'}` });
+  const skus = [], prev = [];
+  try {
+    for (let i = 0; i < briefs.length; i++) {
+      const br = briefs[i];
+      const title = (br.note.split(/[.\n]/)[0] || notes).slice(0, 60).trim() || 'Video';
+      const ins = `Write the caption as the script of a ${kind === 'ad' ? 'short video ad' : 'calm ambient video'}: 3 or 4 short, punchy sentences, each one stands alone on screen.` + (briefs.length > 1 ? ` This is video ${i + 1} of ${briefs.length}; take a different angle from these: ${prev.join(' | ').slice(0, 220)}` : '');
+      const d = await ownDraft({ title, id: '', url: br.url || '', note: br.note.slice(0, 1400), existing: '', instruction: ins });
+      prev.push(String(d.post_copy || '').split(/[.!?]/)[0].slice(0, 70));
+      const date = (plan && plan.post_dates && plan.post_dates[i]) || addDaysYmd(todayYmd(), i * 2);
+      const r = await api('update-client-post', { body: { action: 'create_own', brand: S.brand, title, external_id: '', external_url: br.url || '', note: br.note.slice(0, 1500),
+        copy: d.post_copy || '', hashtags: normTags(d.general_hashtags || ''), location_tag: d.location_tag || '', scheduled_date: date, scheduled_time: '', campaign_id: campaign.id } });
+      if (!r.sku) continue;
+      skus.push(r.sku);
+      saveLoopPlan([r.sku], shape, { kind, beats: kind === 'ad' ? adBeats(d.post_copy) : [], url: shortUrl(br.url || link || ''), cta: kind === 'ad' ? 'Learn more' : '' });
+      b.update({ give: `Your idea + ✦ ${briefs.length}`, get: `${skus.length} of ${briefs.length} done` });
+    }
+    b.stop(true);
+  } catch (e) { b.stop(false); if (skus.length) { toast(`${skus.length} video${skus.length === 1 ? '' : 's'} saved. The rest couldn’t be made: ${e.message || 'try again'}`, 'err', 9000); } else throw e; }
+  S.vqNew = true;
+  return { skus, created: skus.length, credits_used: skus.length, videoFirst: true };
+}
+function startVideoQueue(skus) {
+  S.vq = (skus || []).slice();
+  let tries = 0;
+  const go = () => {
+    if (!S.vq || !S.vq.length) return;
+    const p0 = (S.posts || []).find((x) => x.sku === S.vq[0]);
+    if (!p0) { if (tries++ < 30) setTimeout(go, 500); return; }
+    toast(S.vq.length > 1 ? `Making ${S.vq.length} videos one after another. Keep this tab open.` : 'Making your video now. Keep this tab open.', 'ok', 6000);
+    openLoopStudio(p0, null, { auto: true });
+  };
+  setTimeout(go, 1500);
+}
+function nextVideoInQueue(done) {
+  const q = S.vq || []; const i = q.indexOf(done); if (i < 0) return;
+  S.vq = q.slice(i + 1); const nx = S.vq[0]; if (!nx) { toast('All your videos are ready. Open each post to play or download.', 'ok', 7000); return; }
+  const np = (S.posts || []).find((x) => x.sku === nx); if (np) setTimeout(() => openLoopStudio(np, null, { auto: true }), 1600);
 }
 function loopLines(p) {
   const raw = String(p.post_copy || p.caption || '').replace(/https?:\/\/\S+/g, '').replace(/#\S+/g, '').replace(/\s+/g, ' ').trim();
@@ -3931,10 +3993,10 @@ function openLoopStudio(p, shapeIn, opts) {
   const onMsg = (ev) => {
     if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
     const m = ev.data || {};
-    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(([assets, slides]) => { if (frame && frame.contentWindow) { const rc = lm.recipe && (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined)) ? lm.recipe : null; const dz = loopDesign(p, sh, slides.length ? [] : [idea, S.brand].filter(Boolean)); frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: slides.length ? loopLines(p) : [], recipe: rc, design: dz, auto: !!opts.auto }, location.origin); } });
+    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) slides.length = 0; const rc = lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: slides.length ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand } : null, recipe: rc, design: dz, auto: !!opts.auto }, location.origin); } });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); try { renderCampaign(); } catch (e) {} toast('Loop saved to this post.', 'ok'); }
     else if (m.type === 'loops-close') sheet.close();
-    else if (m.type === 'loops-recorded') { toast('Reel ready on this post.', 'ok'); setTimeout(() => { sheet.close(); repaintLoopBlocks(p.sku); try { renderCampaign(); } catch (e) {} }, 1200); }
+    else if (m.type === 'loops-recorded') { toast('Reel ready on this post.', 'ok'); setTimeout(() => { sheet.close(); repaintLoopBlocks(p.sku); try { renderCampaign(); } catch (e) {} nextVideoInQueue(p.sku); }, 1200); }
   };
   window.addEventListener('message', onMsg);
   const sheet = openSheet({ title: 'Ambient loop · ' + LOOP_SHAPES[sh], body: '<iframe title="Ambient loop studio" allow="autoplay" src="/loops/?embed=1&shape=' + sh + '" style="width:100%;height:100%;border:0;display:block;background:#0f130c"></iframe>', onClose: () => window.removeEventListener('message', onMsg) });
@@ -3944,29 +4006,33 @@ function openLoopStudio(p, shapeIn, opts) {
 }
 function canMakeVideo() { return !!S.isAdmin || !isFreePlan(); }
 function outFieldHtml(id) {
-  return `<div class="field out-field"><span class="label">Output</span><div class="seg" id="${id}" role="group" aria-label="Output"><button type="button" data-o="standard">Post</button><button type="button" data-o="prepared">Prepared for video</button><button type="button" data-o="short">Short video</button><button type="button" data-o="loop">Ambient loop video</button></div><span class="hint" id="${id}H"></span><div class="seg" id="${id}S" role="group" aria-label="Video shape" style="display:none;margin-top:8px"><button type="button" data-s="wide">Wide 16:9</button><button type="button" data-s="portrait">Portrait 9:16</button><button type="button" data-s="square">Square 1:1</button><button type="button" data-s="feed">Feed 4:5</button></div></div>`;
+  return `<div class="field out-field"><span class="label">Format</span><div class="seg" id="${id}" role="group" aria-label="Format"><button type="button" data-o="standard">Image or carousel</button><button type="button" data-o="video">Video</button></div><div class="seg" id="${id}T" role="group" aria-label="Video type" style="display:none;margin-top:8px"><button type="button" data-t="ad">Short ad</button><button type="button" data-t="loop">Ambient loop</button></div> <div class="seg" id="${id}S" role="group" aria-label="Video shape" style="display:none;margin-top:8px"><button type="button" data-s="portrait">Portrait 9:16</button><button type="button" data-s="wide">Wide 16:9</button><button type="button" data-s="square">Square 1:1</button><button type="button" data-s="feed">Feed 4:5</button></div><span class="hint" id="${id}H"></span></div>`;
 }
 function wireOutField(id, onChange) {
   const el = document.getElementById(id); if (!el) return;
   const HINT = {
     standard: 'Pictures and a caption, ready to post.',
-    prepared: 'Vertical 9:16 slides with empty spots for text and stickers, plus a slot sheet. On every plan, no extra credits.',
-    short: 'Also writes a video plan for each post (+1 credit each), then you make the video from the post. Paid plans.',
-    loop: 'Calm moving scenes with music, made on your device, for YouTube, Shorts, TikTok or ads. Pick a shape, then design it from the post. No extra credits.',
+    ad: 'Your idea becomes a short video: a script, timed on-screen lines, a brand scene with music, your logo and link on the end card. Made in your browser, no picture drawn. ✦ 1 credit per video.',
+    loop: 'A calm moving scene with music for ambiance, YouTube, Shorts or ads, in your brand colours. Made in your browser. ✦ 1 credit per video for the words.',
   };
+  const fm = document.getElementById(id.replace(/Out$/, 'Fmt'));
   const paint = () => {
-    const m = outMode();
-    $$('[data-o]', el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.o === m)));
-    const h = document.getElementById(id + 'H'); if (h) h.textContent = HINT[m];
+    const m = outMode(), vid = m === 'ad' || m === 'loop';
+    $$('[data-o]', el).forEach((b) => b.setAttribute('aria-pressed', String(vid ? b.dataset.o === 'video' : b.dataset.o === 'standard')));
+    const h = document.getElementById(id + 'H'); if (h) h.textContent = HINT[vid ? m : 'standard'];
+    const tg = document.getElementById(id + 'T'); if (tg) { tg.style.display = vid ? 'inline-flex' : 'none'; $$('[data-t]', tg).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === m))); }
     const sg = document.getElementById(id + 'S');
-    if (sg) { sg.style.display = m === 'loop' ? 'inline-flex' : 'none'; $$('[data-s]', sg).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === (S.loopShape || 'wide')))); }
+    if (sg) { sg.style.display = vid ? 'inline-flex' : 'none'; $$('[data-s]', sg).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === (S.loopShape || 'portrait')))); }
+    if (fm) { const fld = fm.closest('.field') || fm.parentElement; if (fld) fld.style.display = vid ? 'none' : ''; }
   };
   const sgEl = document.getElementById(id + 'S');
-  if (sgEl) $$('[data-s]', sgEl).forEach((b) => b.onclick = () => { S.loopShape = b.dataset.s; paint(); if (onChange) onChange(); });
+  if (sgEl) $$('[data-s]', sgEl).forEach((b) => b.onclick = () => { S.loopShape = b.dataset.s; S.shapePicked = true; paint(); if (onChange) onChange(); });
+  const tgEl = document.getElementById(id + 'T');
+  const setType = (t) => { S.out = t; S.lastVid = t; if (!S.shapePicked) S.loopShape = t === 'loop' ? 'wide' : 'portrait'; };
+  if (tgEl) $$('[data-t]', tgEl).forEach((b) => b.onclick = () => { setType(b.dataset.t); paint(); if (onChange) onChange(); });
   $$('[data-o]', el).forEach((b) => b.onclick = () => {
-    const o = b.dataset.o;
-    if (o === 'short' && !canMakeVideo()) { toast('Short video is part of the paid plans. “Prepared for video” works on every plan.', 'info', 7000); return; }
-    S.out = o; paint(); if (onChange) onChange();
+    if (b.dataset.o === 'video') setType(S.lastVid || 'ad'); else S.out = 'standard';
+    paint(); if (onChange) onChange();
   });
   paint();
 }
@@ -3974,8 +4040,10 @@ function wireOutField(id, onChange) {
 async function applyOutput(skus) {
   const mode = outMode(); S.out = 'standard';
   if (mode === 'standard' || !skus || !skus.length) return;
+  if (mode === 'ad') { saveLoopPlan(skus, S.loopShape || 'portrait', { kind: 'ad' }); try { renderCampaign(); } catch (e) {} startVideoQueue(skus); return; }
   if (mode === 'loop') {
-    saveLoopPlan(skus, S.loopShape || 'wide');
+    saveLoopPlan(skus, S.loopShape || 'wide', { kind: 'loop' });
+    if (S.vqNew) { S.vqNew = false; try { renderCampaign(); } catch (e) {} startVideoQueue(skus); return; }
     try { renderCampaign(); } catch (e) {}
     toast(`Ambient loop added to ${skus.length} post${skus.length === 1 ? '' : 's'} (${LOOP_SHAPES[S.loopShape || 'wide']}). Each post gets a “Make the reel” button.`, 'ok', 9000);
     return;
@@ -4829,7 +4897,7 @@ async function runMorePosts(c, { notes, count, fmt = 'mixed', items = null, cost
       const effCapLen = captionLength || c.caption_length || '';
       const moreToInstr = [toneInstruction(effTone), captionLengthInstruction(effCapLen)].filter(Boolean);
       const morePlanInstr = plan ? (plan.instructions || []) : [];
-      const g = await genApi('generate-campaign-content', { body: { brand: S.brand, campaignId: c.id, count: cnt, slidesPerPost: slidesParam(fmt), notes, model: curModel(), ...(useList ? { postBriefs: itemsPayload(items) } : planBriefs(plan).length ? { postBriefs: planBriefs(plan) } : {}),
+      const g = isVideoFirst() ? await makeVideoPosts({ campaign: c, notes: notes || (c.goal || ''), count: cnt, items: useList ? items : null, plan, link: (postsFor(c.id).find((p) => p.content_link) || {}).content_link || '', plats: c.target_platforms || [] }) : await genApi('generate-campaign-content', { body: { brand: S.brand, campaignId: c.id, count: cnt, slidesPerPost: slidesParam(fmt), notes, model: curModel(), ...(useList ? { postBriefs: itemsPayload(items) } : planBriefs(plan).length ? { postBriefs: planBriefs(plan) } : {}),
         userRequest: notes, feedKind: 'more', today: todayYmd(),
         ...(research ? { research: true } : {}), ...(Array.isArray(assetIds) ? { assetIds } : {}),
         ...(typeof includeQr === 'boolean' ? { includeQr } : {}), ...(typeof artStyle === 'string' ? { artStyle } : {}),
@@ -4841,7 +4909,7 @@ async function runMorePosts(c, { notes, count, fmt = 'mixed', items = null, cost
       sealPosts(g.skus);
       applyOutput(g.skus);
       if (g.scenes_queued) markFinishing(g.skus);
-      if (c.ending_slide && g.skus && g.skus.length) await applyEnding(c, g.skus);
+      if (c.ending_slide && g.skus && g.skus.length && !g.videoFirst) await applyEnding(c, g.skus);
       await loadBrand(S.brand); setBrandChrome(); renderCampaign();
       const spent = g.credits_used != null ? g.credits_used : costOf(cnt, fmt);
       toast(`Your transmutation worked: ✦ ${spent} credit${spent === 1 ? '' : 's'} → ${g.created} new post${g.created === 1 ? '' : 's'}, dated inside the campaign. Break the seals to reveal them.${g.campaign_end_moved_to ? ` The campaign now runs to ${fmtDate(g.campaign_end_moved_to)} to fit them.` : ''}`, 'ok', 7000);
@@ -5176,6 +5244,7 @@ function slidesOf(count, fmt) {
   let s = 0; for (let i = 0; i < count; i++) s += MIXED_PATTERN[i % MIXED_PATTERN.length]; return s;
 }
 function costOf(count, fmt) {
+  if (isVideoFirst()) return count;
   return slidesOf(count, fmt) * MODEL_MULT[curModel()] + SCENE_CREDITS * pictureCount(count, fmt) + (outMode() === 'short' ? count : 0);
 }
 /* Share of slides that get a real picture (brand setting, default 66%). */
