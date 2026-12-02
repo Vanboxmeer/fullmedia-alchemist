@@ -2411,6 +2411,9 @@ function wireFmtField(field, get, set) {
 /* ── Quick blog posts (2026-11-24): a card at the top of the New campaign form.
    Pick 1 to 4, press the button. Looking at the blog is free; only posts from the last 60 days count. */
 const QUICK_FMT = 'carousel3', QUICK_MAX = 4;
+function quickKind() { try { return localStorage.getItem('fa-quick-kind:' + S.brand) === 'loop' ? 'loop' : 'pictures'; } catch (e) { return 'pictures'; } }
+function quickShape() { try { const v = localStorage.getItem('fa-quick-shape:' + S.brand); return LOOP_SHAPES[v] ? v : 'portrait'; } catch (e) { return 'portrait'; } }
+function quickSet(k, v) { try { localStorage.setItem(k + ':' + S.brand, v); } catch (e) {} }
 function quickDaysText(n) { return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'; }
 function quickN() { try { const v = parseInt(localStorage.getItem('fa-src-n:' + S.brand), 10); return v >= 1 && v <= QUICK_MAX ? v : 2; } catch (e) { return 2; } }
 function quickSaveN(n) { try { localStorage.setItem('fa-src-n:' + S.brand, String(n)); } catch (e) {} }
@@ -2420,10 +2423,15 @@ function paintQuick() {
   const body = $('#qBody'); if (!body) return;
   let n = quickN();
   const draw = () => {
-    body.innerHTML = `<div class="qc-act"><div class="stepper" id="qStep"><button type="button" id="qMinus" aria-label="Fewer posts">−</button><output id="qN">${n}</output><button type="button" id="qPlus" aria-label="More posts">+</button></div>
+    const kind = quickKind(), shp = quickShape();
+    body.innerHTML = `<div class="field" style="margin-bottom:10px"><div class="seg" id="qKind" role="group" aria-label="Post type"><button type="button" data-k="pictures" aria-pressed="${kind === 'pictures'}">Pictures</button><button type="button" data-k="loop" aria-pressed="${kind === 'loop'}">Video reel</button></div>
+      <div class="seg" id="qShape" role="group" aria-label="Video shape" style="margin-top:8px;display:${kind === 'loop' ? 'inline-flex' : 'none'}">${Object.keys(LOOP_SHAPES).map((k) => `<button type="button" data-s="${k}" aria-pressed="${shp === k}">${LOOP_SHAPES[k]}</button>`).join('')}</div></div>
+      <div class="qc-act"><div class="stepper" id="qStep"><button type="button" id="qMinus" aria-label="Fewer posts">−</button><output id="qN">${n}</output><button type="button" id="qPlus" aria-label="More posts">+</button></div>
       <button type="button" class="btn btn-gold btn-lg" id="qGo">${icons.spark} Make ${n} post${n === 1 ? '' : 's'}</button></div>
-      <p class="hint" style="margin-top:8px">Looks at your blog when you press it, then makes one 3-image post for each of your newest posts (last 60 days only). ✦ ${costOf(n, QUICK_FMT)} credits. Nothing to type.</p>
+      <p class="hint" style="margin-top:8px">${kind === 'loop' ? `Looks at your blog when you press it, then makes one post for each of your newest posts: a caption, one cover picture, and an ambient loop video (${LOOP_SHAPES[shp]}) you finish on your device with your logo, mascot and colours. ✦ ${costOf(n, 'single')} credits. Nothing to type.` : `Looks at your blog when you press it, then makes one 3-image post for each of your newest posts (last 60 days only). ✦ ${costOf(n, QUICK_FMT)} credits. Nothing to type.`}</p>
       <div id="qNone"></div>`;
+    $$('#qKind [data-k]').forEach((b) => b.onclick = () => { quickSet('fa-quick-kind', b.dataset.k); draw(); });
+    $$('#qShape [data-s]').forEach((b) => b.onclick = () => { quickSet('fa-quick-shape', b.dataset.s); draw(); });
     $('#qMinus').onclick = () => { if (n > 1) { n--; quickSaveN(n); draw(); } };
     $('#qPlus').onclick = () => { if (n < QUICK_MAX) { n++; quickSaveN(n); draw(); } };
     $('#qGo').onclick = () => { quickSaveN(n); blogFromForm(n); };
@@ -2468,7 +2476,8 @@ async function blogFromForm(want) {
   if (!fresh.length) { paintQuick(); return paintQuickNone(look); }
   S.blogFresh = fresh;
   const count = Math.max(1, Math.min(want || 1, fresh.length, QUICK_MAX));
-  const fmt = QUICK_FMT;
+  const qLoop = quickKind() === 'loop';
+  const fmt = qLoop ? 'single' : QUICK_FMT;
   const fail = (t) => { paintQuick(); err(t); };
   const cost = costOf(count, fmt);
   { const sm0 = shortText(cost); if (sm0) return fail(sm0); }
@@ -2509,7 +2518,9 @@ async function blogFromForm(want) {
       ...(toneInstr.length ? { instructions: toneInstr } : {}),
     } });
     b.stop(true);
-    sealPosts(g.skus); applyOutput(g.skus);
+    sealPosts(g.skus);
+    if (qLoop) { S.out = 'loop'; S.loopShape = quickShape(); }
+    applyOutput(g.skus);
     if (g.scenes_queued) markFinishing(g.skus);
     await loadBrand(S.brand); setBrandChrome();
     openCampaign(campaign.id);
@@ -3852,6 +3863,17 @@ function lmMap() { try { return JSON.parse(localStorage.getItem(LM_KEY) || '{}')
 function loopOf(p) { return (p && lmMap()[p.sku]) || null; }
 function saveLoopPlan(skus, shape) { try { const m = lmMap(); skus.forEach((k) => { m[k] = Object.assign({}, m[k] || {}, { shape }); }); localStorage.setItem(LM_KEY, JSON.stringify(m)); } catch (e) {} }
 function saveLoopRecipe(sku, recipe) { try { const m = lmMap(); m[sku] = { shape: (recipe && recipe.shape) || (m[sku] && m[sku].shape) || 'wide', recipe, at: Date.now() }; localStorage.setItem(LM_KEY, JSON.stringify(m)); } catch (e) {} }
+async function loopAssets() {
+  const bd = S.brandData || {}, ds = bd.design_system || {}, fonts = ds.fonts || {};
+  const logo = ds.logo_url || bd.logo_url || '';
+  const ch = ds.mascot_url || ((brandAssetList().find((a) => a.kind === 'character')) || {}).url || '';
+  const toData = async (u) => {
+    if (!u) return '';
+    try { const r = await fetch(u, { mode: 'cors' }); if (!r.ok) return ''; const b = await r.blob(); if (b.size > 4e6) return ''; return await new Promise((res) => { const f = new FileReader(); f.onload = () => res(String(f.result)); f.onerror = () => res(''); f.readAsDataURL(b); }); } catch (e) { return ''; }
+  };
+  const [lg, mc] = await Promise.all([toData(logo), toData(ch)]);
+  return { logo: lg, mascot: mc, font: String(fonts.display || fonts.heading || '').replace(/[^A-Za-z0-9 ]/g, '').trim() };
+}
 function openLoopStudio(p, shapeIn) {
   const lm = loopOf(p) || {}, sh = LOOP_SHAPES[shapeIn] ? shapeIn : (LOOP_SHAPES[lm.shape] ? lm.shape : 'wide');
   const bd = S.brandData || {}, ds = bd.design_system || {}, pal = ds.palette || {};
@@ -3861,7 +3883,7 @@ function openLoopStudio(p, shapeIn) {
   const onMsg = (ev) => {
     if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
     const m = ev.data || {};
-    if (m.type === 'loops-ready') frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), recipe: lm.recipe || null }, location.origin);
+    if (m.type === 'loops-ready') loopAssets().then((assets) => { if (frame && frame.contentWindow) frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, recipe: lm.recipe || null }, location.origin); });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); try { renderCampaign(); } catch (e) {} toast('Loop saved to this post.', 'ok'); }
     else if (m.type === 'loops-close') sheet.close();
   };
