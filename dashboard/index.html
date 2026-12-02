@@ -2188,6 +2188,7 @@ function renderHome() {
         <button type="button" class="plist-toggle" id="plistToggle" aria-expanded="${comp.listOn}">☰ ${comp.listOn ? 'Back to one brief for all posts' : 'One post per event, product or link'}</button>
         <div id="compList"></div>
         </div>
+        ${outFieldHtml('compOut')}
         <details class="adv" id="moreOpts"><summary>More options</summary>
         ${link ? '' : `<div class="field" style="margin-top:12px;position:relative"><label for="compLink">Where should these posts send people?</label><input class="input" id="compLink" maxlength="500" placeholder="https://yourbrand.com/the-page"><span class="hint">Use your own site. A link to another site is only read for facts, never used as the destination.</span></div>`}
         <div class="comp-row" style="margin-top:16px">
@@ -2317,7 +2318,7 @@ function campCardHtml(c) {
 function compCount() { return comp.listOn ? comp.items.length : comp.count; }
 function optSummary() {
   const el = $('#optSum'); if (!el) return;
-  const fmt = isCar(comp.format) ? `${carN(comp.format)}-slide carousels` : { single: 'one image each', mixed: 'mixed slides' }[comp.format] || 'mixed slides';
+  const fmt = isVideoFirst() ? (outMode() === 'loop' ? 'ambient loops' : 'short video ads') : isCar(comp.format) ? `${carN(comp.format)}-slide carousels` : { single: 'one image each', mixed: 'mixed slides' }[comp.format] || 'mixed slides';
   const li = $('#compLink'); const h = li ? hostOf(normalizeUrl(li.value)) : '';
   const n = compCount();
   el.textContent = comp.listOn
@@ -2346,6 +2347,17 @@ function wireComposer(prefill) {
   const paintFmt = () => { paintFmtField(seg.parentElement, comp.format); optSummary(); };
   wireFmtField(seg.parentElement, () => comp.format, (f) => { comp.format = f; paintFmt(); });
   paintFmt();
+  // Same Format row as the other create screens; remembers the last choice (not on free plans, where video is locked).
+  try { const lv = localStorage.getItem('fa-compout'); if ((lv === 'ad' || lv === 'loop') && outMode() === 'standard' && canMakeVideo()) { S.out = lv; S.lastVid = lv; if (!S.shapePicked) S.loopShape = lv === 'loop' ? 'wide' : 'portrait'; } } catch (e) {}
+  wireOutField('compOut', () => {
+    const m = outMode();
+    try { localStorage.setItem('fa-compout', m === 'ad' || m === 'loop' ? m : 'standard'); } catch (e) {}
+    const lk = $('#compOutLock');
+    const locked = isVideoFirst() && !canMakeVideo();
+    if (lk) { lk.hidden = !locked; }
+    optSummary();
+  });
+  { const o = $('#compOut'); if (o && !$('#compOutLock')) { const n = document.createElement('div'); n.id = 'compOutLock'; n.className = 'notice'; n.hidden = true; n.style.marginTop = '8px'; n.innerHTML = 'Making a video is part of the paid plans. <a href="#" data-getcred>See plans</a>. Image posts work on every plan.'; (o.closest('.field') || o.parentElement).appendChild(n); n.hidden = !(isVideoFirst() && !canMakeVideo()); } }
   const out = $('#cnt');
   $('#cntMinus').onclick = () => { comp.count = Math.max(1, comp.count - 1); out.textContent = comp.count; optSummary(); };
   $('#cntPlus').onclick = () => { comp.count = Math.min(10, comp.count + 1); out.textContent = comp.count; optSummary(); };
@@ -2589,6 +2601,7 @@ async function createCampaignFromComposer() {
   const compAssetIds = readAssetIds('compAssets');
   const compEndS = endingFromState($('#compFine'), comp.endState || {}, 'cp');
   if (compEndS.error) return err(compEndS.error);
+  if (isVideoFirst() && !canMakeVideo()) return err('Making a video is part of the paid plans. Pick Image or carousel, or see the plans.');
   let count = compCount();
   let cost = costOf(count, comp.format);
   const left = creditsLeft();
@@ -4071,7 +4084,7 @@ function wireOutField(id, onChange) {
     ad: 'Your idea becomes a short video: a script, timed on-screen lines, a scene the Alchemist designs from what your post is about (in the art style you pick, or your brand\u2019s), music, your logo and link on the end card. Made in your browser. ✦ 1 credit per video.',
     loop: 'A calm moving scene with music for ambiance, YouTube, Shorts or ads, in your brand colours. Made in your browser. ✦ 1 credit per video for the words.',
   };
-  const fm = document.getElementById(id.replace(/Out$/, 'Fmt'));
+  const fm = document.getElementById(id.replace(/Out$/, 'Fmt')) || (id === 'compOut' ? document.getElementById('fmtSeg') : null);
   const paint = () => {
     const m = outMode(), vid = m === 'ad' || m === 'loop';
     $$('[data-o]', el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.o === 'standard' ? !vid : b.dataset.o === m)));
