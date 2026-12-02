@@ -3980,7 +3980,7 @@ async function makeVideoPosts({ campaign, notes, count, items, plan, link, plats
   else for (let i = 0; i < count; i++) briefs.push({ note: notes, url: link || '' });
   briefs = briefs.slice(0, 10);
   const b = brew('Making your videos', ['Reading your idea…', 'Writing the script…', 'Saving the posts…', 'Getting the studio ready…'], 'About ' + Math.max(20, briefs.length * 12) + ' seconds.', { give: `Your idea + ✦ ${briefs.length}`, get: `${briefs.length} video${briefs.length === 1 ? '' : 's'}` });
-  const skus = [], prev = []; let unreadN = 0, noLinkN = 0;
+  const skus = [], prev = [], skipped = []; let unreadN = 0, noLinkN = 0;
   try {
     for (let i = 0; i < briefs.length; i++) {
       const br = briefs[i];
@@ -3990,7 +3990,7 @@ async function makeVideoPosts({ campaign, notes, count, items, plan, link, plats
       const readU = (() => { const u = br.url || link || ''; try { const x = new URL(normalizeUrl(u)); return (x.pathname.replace(/\/+$/, '') === '' && !x.search) ? '' : x.toString(); } catch (e) { return ''; } })();
       let d;
       if (kind === 'ad') {
-        d = await api('alchemist-ad-brief', { body: { action: 'brief', brand: S.brand, title, url: readU, note: br.note.slice(0, 1400), index: i + 1, total: briefs.length, previous: prev, scenes: VID_SCENES.map((x) => x[0]).filter(Boolean), kind, style: aiStyleOf() } });
+        try { d = await api('alchemist-ad-brief', { body: { action: 'brief', brand: S.brand, title, url: readU, note: br.note.slice(0, 1400), index: i + 1, total: briefs.length, previous: prev, scenes: VID_SCENES.map((x) => x[0]).filter(Boolean), kind, style: aiStyleOf() } }); } catch (e) { if (e && e.body && e.body.code === 'unreadable') { skipped.push({ title, msg: e.message }); b.update({ give: `Your idea + ✦ ${briefs.length}`, get: `${skus.length} of ${briefs.length} done` }); continue; } throw e; }
         prev.push(String(d.hook || '').slice(0, 70));
         if (d.read && !d.read.page) unreadN++;
         if (!readU) noLinkN++;
@@ -4014,8 +4014,10 @@ async function makeVideoPosts({ campaign, notes, count, items, plan, link, plats
       b.update({ give: `Your idea + ✦ ${briefs.length}`, get: `${skus.length} of ${briefs.length} done` });
     }
     b.stop(true);
+    if (!skus.length && skipped.length) throw new Error(skipped[0].msg);
   } catch (e) { b.stop(false); if (skus.length) { toast(`${skus.length} video${skus.length === 1 ? '' : 's'} saved. The rest couldn’t be made: ${e.message || 'try again'}`, 'err', 9000); } else throw e; }
   S.vqNew = true;
+  if (skipped.length && skus.length) setTimeout(() => toast(`${skipped.length} video${skipped.length === 1 ? ' was' : 's were'} not made because the article couldn’t be read (no credit used): ${skipped.map((x) => x.title).join(', ').slice(0, 120)}. ${skipped[0].msg.replace(/^.*?credit was used\.\s*/, '')}`, 'err', 14000), 1500);
   if (kind === 'ad' && skus.length) {
     if (unreadN) setTimeout(() => toast(`${unreadN === skus.length ? 'The' : unreadN} article${unreadN === 1 ? '' : 's'} couldn’t be read in full (the site draws its pages with JavaScript or blocks readers), so ${unreadN === 1 ? 'that video is' : 'those videos are'} built from the title and your note only. Open the video and edit the lines, or paste the article text into your note and make it again.`, 'info', 14000), 2500);
     else if (noLinkN) setTimeout(() => toast('Tip: add the link to the article you want the video to be about. Without it the video is written from your words and the brand.', 'info', 10000), 2500);

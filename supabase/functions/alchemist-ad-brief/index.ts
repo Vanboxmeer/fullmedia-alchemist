@@ -1,6 +1,6 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
-// alchemist-ad-brief (v9, 2026-12-02: value-first video script for the brand's audience, written by Sonnet; the linked article is the subject, or its title as the topic when the page cannot be read; script-only pages are detected and reported)
+// alchemist-ad-brief (v10, 2026-12-02: no video from an unreadable article: refuses before charging, says why and how to fix; pasted text counts as the article) (v9, 2026-12-02: value-first video script for the brand's audience, written by Sonnet; the linked article is the subject, or its title as the topic when the page cannot be read; script-only pages are detected and reported)
 //
 // Video-first posts. POST { action:'brief', brand, title?, note?, url?, index?, total?, previous?[], scenes?[], kind? }
 //   -> { ok, post_copy, general_hashtags, location_tag, hook, lines:[{t,hl}], cta, scene, scene_spec|null, image|null, thin, note, charged }
@@ -395,6 +395,7 @@ Deno.serve(async (req: Request) => {
   let pageBlock = '', readNote = '', image: string | null = null, imageUrl = '', genericImg = false, pageChars = 0, shell = false, readStatus = 0;
   if (url) {
     if (!/^https?:\/\//i.test(url)) return json({ error: 'That link should start with http:// or https://' }, 400);
+    lastGetStatus = 0;
     let f = await safeGet(url, 'text/html,*/*', /text\/html|application\/xhtml|text\/plain/, MAX_HTML);
     if (!f) { await new Promise((r) => setTimeout(r, 1500)); f = await safeGet(url, 'text/html,*/*', /text\/html|application\/xhtml|text\/plain/, MAX_HTML); }
     if (f) {
@@ -431,6 +432,17 @@ Deno.serve(async (req: Request) => {
     } else { readStatus = lastGetStatus; readNote = 'I could not read the link, so this is written from your note and the brand profile only.'; }
   }
   if (shell) { pageBlock = ''; readNote = 'This page is drawn by JavaScript, so only its title could be read.'; }
+  // v10: a video about an article is only made from the article. Pasted text (250+ characters in the note) counts as the article.
+  if (url && note.length >= 250 && (!pageBlock || pageChars < 300)) { pageBlock = `Page title: ${title}\nPage text (pasted by the owner):\n${note.slice(0, 4000)}`; readNote = ''; shell = false; }
+  else if (url && (!pageBlock || pageChars < 300)) {
+    const why = shell ? 'the page is drawn by JavaScript, so a reader only sees an empty shell'
+      : [401, 403, 429, 503].includes(readStatus) ? `the site refused our reader (error ${readStatus})`
+      : readStatus ? `the site answered with error ${readStatus}` : 'the page could not be opened';
+    const fix = shell ? 'Make the blog page serve its text as normal HTML (server-side rendering or pre-rendering), or paste the article text into the note.'
+      : [401, 403, 429, 503].includes(readStatus) ? 'In your site firewall or bot settings, allow requests whose User-Agent contains FullmediaAlchemist, or paste the article text into the note.'
+      : 'Check the link opens in a private window, or paste the article text into the note.';
+    return json({ error: `I could not read that article (${why}), so no video was made and no credit was used. ${fix}`, code: 'unreadable', reason: why, fix }, 422);
+  }
   if (!pageBlock && !note && !title) return json({ error: 'I could not read that link and there is nothing else to go on. Add a few words about it.' }, 400);
 
   let charged = 0;
