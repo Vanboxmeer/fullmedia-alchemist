@@ -1012,7 +1012,7 @@ $('make').addEventListener('click',function(){
   var type=(rec.mimeType||mime||'video/webm').split(';')[0],ext=type.indexOf('mp4')>-1?'mp4':'webm';
   var blob=new Blob(chunks,{type:type}),name='alchemist-loop-'+S.scene+'-'+(S.shape||'wide')+'-'+L+'s.'+ext;
   showVideo(blob,name,false);
-  idbPut('video',{id:'v'+Date.now(),name:name,at:Date.now(),blob:blob,size:blob.size,type:type,look:snapshot()}).then(function(){renderLib();setStatus((ext==='mp4'?'Done. ':'Done (WebM; Chrome on a computer saves MP4). ')+'Saved in your library too.')}).catch(function(){setStatus('Done. (Could not keep a copy in the library on this browser.)')});
+  idbPut('video',{id:'v'+Date.now(),name:name,at:Date.now(),blob:blob,size:blob.size,type:type,sku:(window.EMBX&&EMBX.sku)||'',look:snapshot()}).then(function(){if(window.EMBX&&EMBX.sku){idbAll('video').then(function(all){all.filter(function(v){return v.sku===EMBX.sku}).slice(1).forEach(function(v){idbDel('video',v.id)})}).then(function(){renderLib();if(window.__embNotify)window.__embNotify({type:'loops-recorded',sku:EMBX.sku,name:name,size:blob.size})})}else renderLib();setStatus((ext==='mp4'?'Done. ':'Done (WebM; Chrome on a computer saves MP4). ')+'Saved in your library too.')}).catch(function(){setStatus('Done. (Could not keep a copy in the library on this browser.)')});
  };
  S.recording=true;btn.disabled=true;$('recTag').classList.add('on');setStatus('Recording one loop ('+L+' seconds). Keep this tab open.');
  var start=performance.now();
@@ -1223,8 +1223,23 @@ if(EMB){
  var qs=function(k){var m=location.search.match(new RegExp('[?&]'+k+'=([^&]*)'));return m?decodeURIComponent(m[1]):''};
  if(SHAPES[qs('shape')])setShape(qs('shape'),qs('q')||'std');
  var sendUp=function(o){try{parent.postMessage(o,location.origin)}catch(e){}};
+ window.__embNotify=sendUp;window.EMBX=EMBX;
  $('embSave').addEventListener('click',function(){var r=snapshot();r.sku=EMBX.sku||'';r.brand=EMBX.brandName||'';r.tags=[EMBX.brandName,EMBX.sku].filter(Boolean).map(function(x){return String(x).toLowerCase().slice(0,24)});var lk=looks().filter(function(x){return!(r.sku&&x.sku===r.sku)});lk.unshift(r);setLooks(lk.slice(0,60));renderLib();sendUp({type:'loops-save',recipe:r});setStatus('Saved to your post.')});
  $('embClose').addEventListener('click',function(){sendUp({type:'loops-close'})});
+
+ function autoRecord(){
+  var tries=0;setStatus('Getting the sound ready…');
+  (function wait(){
+   if(tries++>80){setStatus('Press Record the loop to make the reel.');return}
+   var ready=(S.genre==='none'&&S.tex==='none')||hasSound();
+   if(!ready){setTimeout(wait,250);return}
+   var ac=ensureCtx();var go=function(){
+    if(!ac||ac.state==='running'||S.genre==='none'){sendUp({type:'loops-save',recipe:Object.assign(snapshot(),{sku:EMBX.sku||''})});$('make').click()}
+    else setStatus('Press Record the loop to make the reel (your browser needs one click to allow sound).');
+   };
+   if(ac&&ac.resume)ac.resume().then(function(){setTimeout(go,150)},go);else go();
+  })();
+ }
  window.addEventListener('message',function(ev){
   if(ev.origin!==location.origin)return;var m=ev.data||{};if(m.type!=='loops-init')return;
   EMBX=m;
@@ -1232,7 +1247,13 @@ if(EMB){
   $('brandBox').style.display='';
   var done=0,fin=function(){
    if(++done<2)return;
-   if(m.recipe){applyLook(m.recipe);if(!m.recipe.bk)S.bk=Object.assign({},S.bk)}
+   if(m.recipe){applyLook(m.recipe);if(!m.recipe.pal&&S.bk.col&&BI.pal){S.pal=BI.pal;refreshCols()}}
+   else if(m.design){
+    var d=Object.assign({},m.design,{shape:SHAPES[m.shape]?m.shape:'wide',q:m.q||'std',pan:.5,bk:Object.assign({},S.bk),name:'Reel'});
+    applyLook(d);
+    if(BI.msgs.length&&!d.words){S.words=BI.msgs.join('\n');$('words').value=S.words}
+    autoPan();
+   }
    else{
     if(SHAPES[m.shape])setShape(m.shape,m.q||'std');
     if(BI.msgs.length){S.words=BI.msgs.join('\n');$('words').value=S.words}
@@ -1242,6 +1263,7 @@ if(EMB){
    }
    syncBk(!!m.recipe);
    $('embBrand').textContent=(m.brandName?m.brandName+' · ':'')+(SHAPES[S.shape]||SHAPES.wide).n;
+   if(m.auto)autoRecord();
   };
   loadImg(A.logo,function(i){BI.logo=i;fin()});loadImg(A.mascot,function(i){BI.masc=i;fin()});
   return;
