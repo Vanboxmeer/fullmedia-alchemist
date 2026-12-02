@@ -97,6 +97,7 @@ input[type=number]{width:100%;background:var(--ground-3);color:var(--paper);bord
 <p class="note">Wide is for YouTube and ads. Portrait is for Shorts, TikTok and Reels. Feed 4:5 is for Instagram. Standard makes smaller files; High is sharper.</p>
 <details class="dt" id="brandBox" open style="display:none"><summary>Brand in your video</summary>
 <p class="note">Choose what from the brand goes in. Everything is on or off.</p>
+<label class="pl chk" id="bkPostRow" style="display:none"><input type="checkbox" id="bkPost" checked> This post's pictures (the reel is made from the post)</label>
 <label class="pl chk"><input type="checkbox" id="bkCol" checked> Brand colours (theme)</label>
 <label class="pl chk"><input type="checkbox" id="bkLogo" checked> Logo</label>
 <div class="row"><div><label for="bkLogoPos">Logo position</label><select id="bkLogoPos"><option value="tr">Top right</option><option value="tl">Top left</option><option value="tc">Top centre</option><option value="br">Bottom right</option><option value="bl">Bottom left</option></select></div><div></div></div>
@@ -726,7 +727,7 @@ function frame(t){
  VX=(W-VW)*Math.max(0,Math.min(1,(S.pan==null?.5:S.pan)+(S.drift?.22*Math.sin(TAU*p):0)));
  ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.shadowBlur=0;ctx.clearRect(0,0,cv.width,cv.height);
  ctx.setTransform(sc,0,0,sc,-VX*sc,0);
- if(S.spec)drawSpec(ctx,p,S.spec);else if(S.style==='synth')synth(ctx,p);else if(S.style==='pixel')pixel(ctx,p);else waves(ctx,p);
+ if(window.drawPost&&drawPost(ctx,t))0;else if(S.spec)drawSpec(ctx,p,S.spec);else if(S.style==='synth')synth(ctx,p);else if(S.style==='pixel')pixel(ctx,p);else waves(ctx,p);
  if(window.drawBrand)drawBrand(ctx,p);
  drawWords(ctx,t,p);
  ctx.setTransform(1,0,0,1,0,0);
@@ -1180,7 +1181,7 @@ var palFromBrand=function(cols){
 
 /* ---------- Brand assets in the video: each one on or off ---------- */
 var BI={on:false,logo:null,masc:null,font:'',pal:null,msgs:[]};
-S.bk={col:true,logo:true,logoPos:'tr',masc:true,mascSide:'r',mascSize:.4,font:true,msg:true};
+S.bk={post:false,col:true,logo:true,logoPos:'tr',masc:true,mascSide:'r',mascSize:.4,font:true,msg:true};
 function loadImg(u,cb){if(!u){cb(null);return}var im=new Image();im.onload=function(){cb(im)};im.onerror=function(){cb(null)};im.src=u}
 function loadFont(n){
  if(!n||!/^[A-Za-z0-9 ]{2,40}$/.test(n))return;
@@ -1190,13 +1191,36 @@ function loadFont(n){
 }
 function syncBk(fromLook){
  var b=S.bk;
- $('bkCol').checked=!!b.col;$('bkLogo').checked=!!b.logo;$('bkLogoPos').value=b.logoPos;$('bkMasc').checked=!!b.masc;$('bkMascSide').value=b.mascSide;$('bkMascSize').value=String(b.mascSize);$('bkFont').checked=!!b.font;$('bkMsg').checked=!!b.msg;
+ $('bkPost').checked=!!b.post;$('bkPostRow').style.display=BI.slides.length?'':'none';$('bkCol').checked=!!b.col;$('bkLogo').checked=!!b.logo;$('bkLogoPos').value=b.logoPos;$('bkMasc').checked=!!b.masc;$('bkMascSide').value=b.mascSide;$('bkMascSize').value=String(b.mascSize);$('bkFont').checked=!!b.font;$('bkMsg').checked=!!b.msg;
  $('bkLogo').disabled=$('bkLogoPos').disabled=!BI.logo;$('bkMasc').disabled=$('bkMascSide').disabled=$('bkMascSize').disabled=!BI.masc;$('bkFont').disabled=!BI.font;$('bkCol').disabled=!BI.pal;$('bkMsg').disabled=!BI.msgs.length;
  var miss=[];if(!BI.logo)miss.push('no logo saved');if(!BI.masc)miss.push('no mascot saved');
  $('bkNote').textContent=miss.length?'This brand has '+miss.join(' and ')+'. Add them in Brand settings and they appear here.':'';
  S.font=(b.font&&BI.font)?BI.font:'';if(S.font)loadFont(S.font);
  if(!fromLook){S.pal=(b.col&&BI.pal)?BI.pal:null;refreshCols()}
 }
+
+/* post pictures: the reel is built from the post's own slides (cross-faded, slow zoom, seamless over the loop) */
+BI.slides=[];
+window.drawPost=function(c,t){
+ if(!(S.bk&&S.bk.post)||!BI.slides.length)return false;
+ var n=BI.slides.length,L=S.loop,ph=wrap(t,L)/L,seg=1/n,i=Math.min(n-1,Math.floor(ph/seg)),lp=(ph-i*seg)/seg,x=VX,w=VW;
+ var fadeIn=Math.min(1,lp/.14),fadeOut=lp>.86?(lp-.86)/.14:0;
+ c.fillStyle='#0b0b10';c.fillRect(x,0,w,H);
+ function one(im,a,z){
+  if(a<=0||!im)return;
+  var cr=Math.max(w/im.width,H/im.height)*1.25;
+  c.save();c.globalAlpha=a*.55;c.drawImage(im,x+w/2-im.width*cr/2,H/2-im.height*cr/2,im.width*cr,im.height*cr);c.restore();
+  c.save();c.globalAlpha=a*.45;c.fillStyle='#000';c.fillRect(x,0,w,H);c.restore();
+  var f=Math.min(w/im.width,H/im.height)*(n===1&&w>H?1:1)*z,iw=im.width*f,ih=im.height*f;
+  c.save();c.globalAlpha=a;c.shadowColor='rgba(0,0,0,.5)';c.shadowBlur=24;c.drawImage(im,x+w/2-iw/2,H/2-ih/2,iw,ih);c.restore();
+ }
+ var zi=1+.05*lp,cur=BI.slides[i],nxt=BI.slides[(i+1)%n];
+ one(cur,1,zi);
+ if(fadeOut>0&&n>1)one(nxt,fadeOut,1);
+ else if(fadeOut>0&&n===1){}
+ if(i===0&&fadeIn<1&&n>1){one(BI.slides[n-1],1-fadeIn,1.05)}
+ return true;
+};
 window.syncBk=syncBk;
 window.drawBrand=function(c,p){
  if(!BI.on)return;var b=S.bk,m=VW*.045,tp=VW<W-1?H*.07:m,im,aw,ah,x,y;
@@ -1207,8 +1231,8 @@ window.drawBrand=function(c,p){
   var ps=b.logoPos||'tr';x=ps[1]==='l'?VX+m:ps[1]==='r'?VX+VW-m-aw:VX+VW/2-aw/2;y=ps[0]==='t'?tp:H-m-ah;
   c.save();c.globalAlpha=.95;c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=10;c.drawImage(im,x,y,aw,ah);c.restore()}
 };
-['bkCol','bkLogo','bkMasc','bkFont','bkMsg'].forEach(function(id){$(id).addEventListener('change',function(){
- var k={bkCol:'col',bkLogo:'logo',bkMasc:'masc',bkFont:'font',bkMsg:'msg'}[id];S.bk[k]=this.checked;
+['bkPost','bkCol','bkLogo','bkMasc','bkFont','bkMsg'].forEach(function(id){$(id).addEventListener('change',function(){
+ var k={bkPost:'post',bkCol:'col',bkLogo:'logo',bkMasc:'masc',bkFont:'font',bkMsg:'msg'}[id];S.bk[k]=this.checked;
  if(id==='bkMsg'){S.words=this.checked?BI.msgs.join('\n'):'';$('words').value=S.words}
  syncBk();
 })});
@@ -1251,7 +1275,7 @@ if(EMB){
    else if(m.design){
     var d=Object.assign({},m.design,{shape:SHAPES[m.shape]?m.shape:'wide',q:m.q||'std',pan:.5,bk:Object.assign({},S.bk),name:'Reel'});
     applyLook(d);
-    if(BI.msgs.length&&!d.words){S.words=BI.msgs.join('\n');$('words').value=S.words}
+    if(BI.msgs.length&&!d.words&&!S.bk.post){S.words=BI.msgs.join('\n');$('words').value=S.words}
     autoPan();
    }
    else{
@@ -1265,7 +1289,10 @@ if(EMB){
    $('embBrand').textContent=(m.brandName?m.brandName+' · ':'')+(SHAPES[S.shape]||SHAPES.wide).n;
    if(m.auto)autoRecord();
   };
-  loadImg(A.logo,function(i){BI.logo=i;fin()});loadImg(A.mascot,function(i){BI.masc=i;fin()});
+  var sl=(m.slides||[]).slice(0,4),loaded=[],sdone=0;
+  var sfin=function(){if(++sdone<sl.length)return;BI.slides=loaded.filter(Boolean);if(BI.slides.length&&!m.recipe){S.bk.post=true;S.bk.msg=false;S.words='';$('words').value=''}fin2()};
+  var fin2=function(){loadImg(A.logo,function(i){BI.logo=i;fin()});loadImg(A.mascot,function(i){BI.masc=i;fin()})};
+  if(!sl.length){fin2()}else sl.forEach(function(u,k){loadImg(u,function(i){loaded[k]=i;sfin()})});
   return;
  });
  sendUp({type:'loops-ready'});

@@ -3896,6 +3896,18 @@ async function paintLoopBlock(root, p) {
   blk.querySelectorAll('[data-lo]').forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openLoopStudio(p, null, { auto: b.dataset.lo === 'make' || b.dataset.lo === 'redo' }); });
 }
 function repaintLoopBlocks(sku) { $$('.loopblk').forEach((b) => { if (b.dataset.sku === sku) { const p = (S.posts || []).find((x) => x.sku === sku) || { sku }; paintLoopBlock(b.parentNode, p); } }); }
+async function loopPostSlides(p) {
+  const out = [];
+  for (const u of (p.media_urls || []).filter(Boolean).slice(0, 4)) {
+    try {
+      const r = await fetch(u, { mode: 'cors' }); if (!r.ok) continue; const b = await r.blob(); if (b.size > 6e6) continue;
+      const bmp = await createImageBitmap(b); const k = Math.min(1, 1080 / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+      out.push(cv.toDataURL('image/jpeg', 0.85));
+    } catch (e) {}
+  }
+  return out;
+}
 function loopDesign(p, sh, words) {
   const bd = S.brandData || {};
   const hay = (String(S.brand || '') + ' ' + String(bd.description || bd.about || '') + ' ' + String(p.post_idea || '')).toLowerCase();
@@ -3914,7 +3926,7 @@ function openLoopStudio(p, shapeIn, opts) {
   const onMsg = (ev) => {
     if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
     const m = ev.data || {};
-    if (m.type === 'loops-ready') loopAssets().then((assets) => { if (frame && frame.contentWindow) frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, recipe: lm.recipe || null, design: loopDesign(p, sh, [idea, S.brand].filter(Boolean)), auto: !!opts.auto }, location.origin); });
+    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(([assets, slides]) => { if (frame && frame.contentWindow) { const rc = lm.recipe && (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined)) ? lm.recipe : null; const dz = loopDesign(p, sh, slides.length ? [] : [idea, S.brand].filter(Boolean)); frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, recipe: rc, design: dz, auto: !!opts.auto }, location.origin); } });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); try { renderCampaign(); } catch (e) {} toast('Loop saved to this post.', 'ok'); }
     else if (m.type === 'loops-close') sheet.close();
     else if (m.type === 'loops-recorded') { toast('Reel ready on this post.', 'ok'); setTimeout(() => { sheet.close(); repaintLoopBlocks(p.sku); try { renderCampaign(); } catch (e) {} }, 1200); }
