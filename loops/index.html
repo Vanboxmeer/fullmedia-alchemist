@@ -732,6 +732,7 @@ function frame(t){
  if(window.drawAd)drawAd(ctx,t);
  if(window.drawBrand)drawBrand(ctx,p);
  drawWords(ctx,t,p);
+ if(window.drawFade&&S.recording)drawFade(ctx,t);
  ctx.setTransform(1,0,0,1,0,0);
 }
 window.__loops={frame:frame,S:S,findScene:function(i){return findScene(i)},THEMES:THEMES,cv:cv,PRESETS:PRESETS,GEN:GEN,planBeat:planBeat,renderStem:renderStem,sanitizeSpec:sanitizeSpec};
@@ -1011,7 +1012,7 @@ $('make').addEventListener('click',function(){
  rec.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data)};
  rec.onstop=function(){
   S.recording=false;btn.disabled=false;$('recTag').classList.remove('on');
-  var wasPlaying=AU.playing;stopSound();
+  var wasPlaying=AU.playing;stopSound();if(AU.master&&AU.ctx){try{AU.master.gain.cancelScheduledValues(AU.ctx.currentTime);AU.master.gain.setValueAtTime(.9,AU.ctx.currentTime)}catch(e){}}
   var type=(rec.mimeType||mime||'video/webm').split(';')[0],ext=type.indexOf('mp4')>-1?'mp4':'webm';
   var blob=new Blob(chunks,{type:type}),name='alchemist-loop-'+S.scene+'-'+(S.shape||'wide')+'-'+L+'s.'+ext;
   showVideo(blob,name,false);
@@ -1020,6 +1021,7 @@ $('make').addEventListener('click',function(){
  S.recording=true;btn.disabled=true;$('recTag').classList.add('on');setStatus('Recording one loop ('+L+' seconds). Keep this tab open.');
  var start=performance.now();
  if(withSound)startSound(0);
+ if(withSound&&AU.master&&AU.ctx&&window.adOn&&adOn()){var gt=AU.ctx.currentTime,gp=AU.master.gain;try{gp.cancelScheduledValues(gt);gp.setValueAtTime(0,gt);gp.linearRampToValueAtTime(.9,gt+.25);gp.setValueAtTime(.9,gt+Math.max(.3,L-.9));gp.linearRampToValueAtTime(0,gt+L-.05)}catch(e){}}
  rec.start(250);
  (function loop(){
   if(!S.recording)return;
@@ -1231,6 +1233,14 @@ window.drawPost=function(c,t){
 
 /* short ad: the script beats appear word by word over the scene, then an end card with logo and link */
 BI.ad=null;BI.endCard=false;
+window.drawFade=function(c,t){
+ var A=BI.ad;if(!A||!(S.bk&&S.bk.ad))return;var L=S.loop,tt=wrap(t,L),a=0;
+ if(tt>L-.7)a=Math.max(a,(tt-(L-.7))/.7);
+ if(tt<.25)a=Math.max(a,1-tt/.25);
+ a=Math.max(0,Math.min(1,a));if(a<=0)return;
+ c.save();c.globalAlpha=a*a*(3-2*a);c.fillStyle='#000';c.fillRect(VX,0,VW,H);c.restore();
+};
+window.adOn=function(){return !!(BI.ad&&S.bk&&S.bk.ad)};
 window.drawAd=function(c,t){
  BI.endCard=false;var A=BI.ad;if(!A||!(S.bk&&S.bk.ad)||!A.beats||!A.beats.length)return;
  var L=S.loop,tt=wrap(t,L),endLen=Math.min(3.2,L*.25),body=L-endLen,n=A.beats.length,slot=body/n,x=VX,w=VW,acc=(BI.pal&&BI.pal.acc)||'#ffb347';
