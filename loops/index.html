@@ -477,7 +477,7 @@ LAY.ground=function(E,ly,i){
   for(j=0;j<N;j++){var u=wrap(j+m*E.p,N)/N;y=top+(H-top)*Math.pow(u,2.3);c.moveTo(0,y);c.lineTo(W,y)}
   for(j=-14;j<=14;j++){c.moveTo(W/2,top);c.lineTo(W/2+j*150,H)}c.stroke();c.shadowBlur=0;return}
  var c1,c2;
- if(kind==='snow'){var tn=ly.tint||0;c1=mix('#eaf2ff',pl.sky[1],tn);c2=mix('#b9cde8',pl.sky[0],tn)}else if(kind==='sand'){c1=mix(pl.sea[0],pl.sunA,.35);c2=mix(pl.sea[1],pl.ground,.3)}
+ if(kind==='snow'){var tn=ly.tint||0;c1=mix('#eaf2ff',pl.sky[1],tn);c2=mix('#b9cde8',pl.sky[0],tn)}else if(kind==='sand'){c1=mix('#e8d09a',pl.sunA,.2);c2=mix('#c4a46c',pl.ground,.22)}
  else if(kind==='grass'){c1=mix(pl.ground,'#3f8f4a',.55);c2=mix(pl.ground,'#1f5a2e',.6)}
  else{c1=mix(pl.ground,pl.sky[1],.18);c2=mix(pl.ground,pl.sky[0],.1)}
  g=c.createLinearGradient(0,top,0,H);g.addColorStop(0,c1);g.addColorStop(1,c2);c.fillStyle=g;c.fillRect(0,top,W,H-top);
@@ -1093,8 +1093,9 @@ function runAI(edit){
  if(edit)bodyObj.base={name:S.spec.name,horizon:S.spec.horizon,palette:S.pal?S.pal:S.spec.palette,layers:S.spec.layers.filter(function(q){return!q.off})};
  ccbFresh().then(function(t){
   if(!t){aiStatus('Sign in to Fullmedia Alchemist first (open the dashboard once), then come back.',true);btn.disabled=false;return}
-  var viaBrand=!!(window.EMBX&&EMBX.brandName);if(viaBrand){bodyObj.brand=EMBX.brandName;bodyObj.style=$('aiStyle').value}
-  return fetch(SB_URL+'/functions/v1/'+(viaBrand?'alchemist-ad-brief':'alchemist-loops-ai'),{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+t,'content-type':'application/json'},body:JSON.stringify(bodyObj)})
+  var viaBrand=!!(window.EMBX&&EMBX.brandName);if(!viaBrand){aiStatus('AI scenes use your credits and your brand. Open the video studio from your dashboard (Create posts, Video) to use them.',true);btn.disabled=false;return}
+  bodyObj.brand=EMBX.brandName;bodyObj.style=$('aiStyle').value;
+  return fetch(SB_URL+'/functions/v1/alchemist-ad-brief',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+t,'content-type':'application/json'},body:JSON.stringify(bodyObj)})
    .then(function(r){return r.json().catch(function(){return{error:'Unexpected answer.'}}).then(function(j){return{ok:r.ok,j:j}})})
    .then(function(res){
     btn.disabled=false;
