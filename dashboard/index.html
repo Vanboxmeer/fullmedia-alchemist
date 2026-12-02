@@ -3925,6 +3925,17 @@ function adBeats(copy) {
   });
   return out;
 }
+
+/* The page's own picture for a video ad: kept on this device (small JPEG) so the studio can draw it moving behind the words. */
+async function adImgSave(sku, dataUrl) {
+  try {
+    const bmp = await createImageBitmap(await (await fetch(dataUrl)).blob());
+    const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height)), cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    localStorage.setItem('fa-adimg:' + sku, cv.toDataURL('image/jpeg', 0.8));
+  } catch (e) {}
+}
+function adImgGet(sku) { try { return localStorage.getItem('fa-adimg:' + sku) || ''; } catch (e) { return ''; } }
 function adDuration(n) { return Math.max(12, Math.min(40, Math.round(n * 3.4 + 3.2))); }
 function shortUrl(u) { try { const x = new URL(u); return (x.host.replace(/^www\./, '') + (x.pathname === '/' ? '' : x.pathname)).slice(0, 44); } catch (e) { return ''; } }
 async function makeVideoPosts({ campaign, notes, count, items, plan, link, plats }) {
@@ -3940,15 +3951,25 @@ async function makeVideoPosts({ campaign, notes, count, items, plan, link, plats
     for (let i = 0; i < briefs.length; i++) {
       const br = briefs[i];
       const title = (br.note.split(/[.\n]/)[0] || notes).slice(0, 60).trim() || 'Video';
-      const ins = `Write the caption as the script of a ${kind === 'ad' ? 'short video ad' : 'calm ambient video'}: 3 or 4 short, punchy sentences, each one stands alone on screen.` + (briefs.length > 1 ? ` This is video ${i + 1} of ${briefs.length}; take a different angle from these: ${prev.join(' | ').slice(0, 220)}` : '');
-      const d = await ownDraft({ title, id: '', url: br.url || '', note: br.note.slice(0, 1400), existing: '', instruction: ins });
-      prev.push(String(d.post_copy || '').split(/[.!?]/)[0].slice(0, 70));
+      const tgt = br.url || link || (S.brandData && S.brandData.default_wheel_url) || '';
+      let d;
+      if (kind === 'ad') {
+        d = await api('alchemist-ad-brief', { body: { action: 'brief', brand: S.brand, title, url: tgt ? normalizeUrl(tgt) : '', note: br.note.slice(0, 1400), index: i + 1, total: briefs.length, previous: prev, scenes: VID_SCENES.map((x) => x[0]).filter(Boolean), kind } });
+        prev.push(String(d.hook || '').slice(0, 70));
+      } else {
+        const ins = 'Write the caption as the script of a calm ambient video: 3 or 4 short sentences.' + (briefs.length > 1 ? ` This is video ${i + 1} of ${briefs.length}; take a different angle from these: ${prev.join(' | ').slice(0, 220)}` : '');
+        d = await ownDraft({ title, id: '', url: tgt ? normalizeUrl(tgt) : '', note: br.note.slice(0, 1400), existing: '', instruction: ins });
+        prev.push(String(d.post_copy || '').split(/[.!?]/)[0].slice(0, 70));
+      }
       const date = (plan && plan.post_dates && plan.post_dates[i]) || addDaysYmd(todayYmd(), i * 2);
-      const r = await api('update-client-post', { body: { action: 'create_own', brand: S.brand, title, external_id: '', external_url: br.url || '', note: br.note.slice(0, 1500),
+      const r = await api('update-client-post', { body: { action: 'create_own', brand: S.brand, title, external_id: '', external_url: (tgt ? normalizeUrl(tgt) : ''), note: br.note.slice(0, 1500),
         copy: d.post_copy || '', hashtags: normTags(d.general_hashtags || ''), location_tag: d.location_tag || '', scheduled_date: date, scheduled_time: '', campaign_id: campaign.id } });
       if (!r.sku) continue;
       skus.push(r.sku);
-      saveLoopPlan([r.sku], shape, { kind, beats: kind === 'ad' ? adBeats(d.post_copy) : [], url: shortUrl(br.url || link || ''), cta: kind === 'ad' ? ((S.vopt && S.vopt.cta) || 'Learn more') : '', scene: (S.vopt && S.vopt.scene) || '', genre: (S.vopt && S.vopt.genre) || '', len: kind === 'loop' ? ((S.vopt && S.vopt.len) || 0) : 0 });
+      if (tgt) { try { await api('alchemist-ad-brief', { body: { action: 'set_link', brand: S.brand, sku: r.sku, url: normalizeUrl(tgt) } }); } catch (e) {} }
+      if (kind === 'ad' && d.image) await adImgSave(r.sku, d.image);
+      const beatsNew = kind === 'ad' ? [d.hook].concat((d.lines || []).map((l) => l.t)).filter(Boolean) : [], hlsNew = kind === 'ad' ? [''].concat((d.lines || []).map((l) => l.hl || '')) : [];
+      saveLoopPlan([r.sku], shape, { kind, beats: beatsNew, hls: hlsNew, hasImg: !!(kind === 'ad' && d.image), url: shortUrl(tgt || ''), cta: kind === 'ad' ? ((S.vopt && S.vopt.cta) || d.cta || 'Learn more') : '', scene: (S.vopt && S.vopt.scene) || (kind === 'ad' ? d.scene : '') || '', genre: (S.vopt && S.vopt.genre) || '', len: kind === 'loop' ? ((S.vopt && S.vopt.len) || 0) : 0 });
       b.update({ give: `Your idea + ✦ ${briefs.length}`, get: `${skus.length} of ${briefs.length} done` });
     }
     b.stop(true);
@@ -3997,7 +4018,7 @@ function openLoopStudio(p, shapeIn, opts) {
   const onMsg = (ev) => {
     if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
     const m = ev.data || {};
-    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) slides.length = 0; const rc = lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: slides.length ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand } : null, recipe: rc, design: dz, auto: !!opts.auto }, location.origin); } });
+    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); } const rc = lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand } : null, recipe: rc, design: dz, auto: !!opts.auto }, location.origin); } });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); try { renderCampaign(); } catch (e) {} toast('Loop saved to this post.', 'ok'); }
     else if (m.type === 'loops-close') sheet.close();
     else if (m.type === 'loops-recorded') { toast('Reel ready on this post.', 'ok'); setTimeout(() => { sheet.close(); repaintLoopBlocks(p.sku); try { renderCampaign(); } catch (e) {} nextVideoInQueue(p.sku); }, 1200); }
