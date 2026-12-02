@@ -1,10 +1,10 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
-// alchemist-ad-brief (v13, 2026-12-02: fallback fetch — when a page is a JS shell or unreadable, tries .md twin and /feed.xml before giving up) (v12: reader identifies as FullmediaAlchemist-LinkReader) (v10: refuses unreadable articles before charging; pasted text counts as the article) (v9: value-first video script for the brand's audience)
+// alchemist-ad-brief (v14, 2026-12-02: expanded scene styles — natural/warm/rustic/golden + neutral default palette) (v13: fallback fetch .md twin + /feed.xml) (v12: reader identifies as FullmediaAlchemist-LinkReader) (v10: refuses unreadable articles before charging; pasted text counts as the article) (v9: value-first video script for the brand's audience)
 //
 // Video-first posts. POST { action:'brief', brand, title?, note?, url?, index?, total?, previous?[], scenes?[], kind? }
 //   -> { ok, post_copy, general_hashtags, location_tag, hook, lines:[{t,hl}], cta, scene, scene_spec|null, image|null, thin, note, charged }
-// style? = auto | anime | cartoon | lofi | storybook | neon | cinematic (the scene is composed from what the post is about)
+// style? = auto | anime | cartoon | lofi | storybook | neon | cinematic | natural | warm | rustic | golden (the scene is composed from what the post is about)
 // Reads the linked page (public pages only, every hop checked), writes the caption AND an on-screen script from what the page
 // really says, and returns the page's own picture (og:image) as a data URL so the video is about the real thing.
 // POST { action:'set_link', brand, sku, url } -> makes the link the post's target (so tracking tags / short links / captions use it).
@@ -43,11 +43,11 @@ function cleanSpec(raw: Any): Any | null {
   const col = (v: unknown, d: string) => (typeof v === 'string' && HEX.test(v) ? v : d);
   const arr3 = (v: unknown, d: string[]) => (Array.isArray(v) && v.length === 3 ? v.map((x, i) => col(x, d[i])) : d);
   const palette = {
-    sky: arr3(pal.sky, ['#1b0a3f', '#8a2a9e', '#ff6a88']),
-    sunA: col(pal.sunA, '#ffe27a'), sunB: col(pal.sunB, '#ff3d81'),
-    acc: col(pal.acc, '#27e8ff'), acc2: col(pal.acc2, '#ff4df0'),
-    ground: col(pal.ground, '#10052a'),
-    sea: arr3(pal.sea, ['#ffb36b', '#d9457a', '#5a1a6a']),
+    sky: arr3(pal.sky, ['#1a2a4a', '#4a6fa5', '#d4a574']),
+    sunA: col(pal.sunA, '#ffe8b0'), sunB: col(pal.sunB, '#e8976b'),
+    acc: col(pal.acc, '#7ec8a0'), acc2: col(pal.acc2, '#d4a060'),
+    ground: col(pal.ground, '#1a1612'),
+    sea: arr3(pal.sea, ['#b8d4e3', '#7cafc4', '#3a6a7a']),
   };
   const layers: Any[] = [];
   for (const l of (Array.isArray(raw.layers) ? raw.layers : []).slice(0, 14)) {
@@ -116,7 +116,7 @@ const SCENE_SCHEMA = {
   required: ['name', 'horizon', 'palette', 'layers', 'sound'],
 };
 
-const SCENE_STYLES = ['auto', 'anime', 'cartoon', 'lofi', 'storybook', 'neon', 'cinematic'];
+const SCENE_STYLES = ['auto', 'anime', 'cartoon', 'lofi', 'storybook', 'neon', 'cinematic', 'natural', 'warm', 'rustic', 'golden'];
 const SCENE_GUIDE = `SCENE DESIGN (the animated backdrop). You do not draw: you compose a recipe from a fixed set of layers that a canvas engine animates as a seamless loop.
 Layers draw back to front, 7 to 12 layers. Start with {t:"sky"}; then far things (stars, body, aurora, nebula, clouds or bigclouds), then ridge/skyline, then ground/meadow/water, then poles/trees/prop, then sprite/particles, then fx. All colours are #RRGGBB.
 palette.sky = three colours top to horizon. sea = three colours far to near (also tints ground/water). ground = darkest silhouette shade. sunA/sunB = light colours of sun or moon. acc/acc2 = glow and neon accents (use the brand colours here when given).
@@ -126,7 +126,7 @@ Numbers: ridge tint 0 to 1 fades toward the sky (far 0.5 to 0.8, near 0 to 0.2);
 ATMOSPHERE FROM THE SUBJECT: read the data and decide the season or holiday, time of day, weather, setting (city street, rooftop, beach, mountains, countryside, space, cafe window, festival) and mood. Then pick layers that show it, not a generic landscape. Examples: Christmas in a city at night = deep blue night sky, stars, snowy peaks or skyline with lit windows, snowy pines, lantern or snow particles, a lamp; a nightlife or club night = night city skyline with neon, bokeh lights, optional rain, moon, vignette; a beach party or day club = sunset sky, palms, water with a boat, gulls; a cosy cafe or restaurant = rainy window (fx glass, window, mug) over a night city with bokeh; spring or Japan = sakura trees, torii, falling petals; autumn = autumn trees, leaves, dusk clouds, lamp; countryside or farm = meadow, poles, hills, big day clouds; space or tech = nebula, drift stars, planet with ring, comet.
 TREES AND PROPS NEED LAND: trees, poles, props and meadow stand on land, so put a ground, meadow or ridge layer before them (a beach is water, then ground kind sand with drop 0.05 to 0.15, then palms); never put trees or poles over a water layer with nothing under them. Keep ground drop between 0 and 0.2. Never include text, logos, brand names or people. Palette must fit the mood and, when brand colours are given, echo them in acc and acc2.
 sound.genre one of lofi, house, chill, synth, tropical, ambient, holiday; sound.texture one of none, ocean, rain, vinyl, wind. Match the mood (holiday for Christmas).
-HOLIDAYS AND PLACES ARE MANDATORY: if the data names a holiday or season (Christmas, New Year, Halloween, Lunar New Year, Diwali, summer, autumn), or a specific kind of place (a harbour city, a beach town, a mountain resort), the scene must visibly show it (Christmas = night or dusk, snow, pines, warm lit windows, lanterns or lights, holiday sound; Halloween = dark purple dusk, bare trees, moon, fog and embers; harbour city = water and skyline).\nART STYLES: anime = saturated gradient sky with bigclouds, layered hills or skyline, poles/props/trees (sakura, round, autumn), haze fx, sparkle or petal particles, clean flat shapes. cartoon = bright cheerful colours, bigclouds day, round trees, meadow flowers, balloon, hills. lofi = cosy night: skyline with windows, bokeh, rain, fx glass+window+mug or a lamp, warm accents, vinyl texture. storybook = dreamy pastel palette, pink bigclouds, sparkle, balloon, calm water. neon = night city, neon skyline, rain, bokeh, scanlines or vignette, cyan and magenta accents. cinematic = realistic moody palette, fewer layers, haze, vignette, letterbox. auto = choose the style that best fits the subject, the brand's tone and audience.`;
+HOLIDAYS AND PLACES ARE MANDATORY: if the data names a holiday or season (Christmas, New Year, Halloween, Lunar New Year, Diwali, summer, autumn), or a specific kind of place (a harbour city, a beach town, a mountain resort), the scene must visibly show it (Christmas = night or dusk, snow, pines, warm lit windows, lanterns or lights, holiday sound; Halloween = dark purple dusk, bare trees, moon, fog and embers; harbour city = water and skyline).\nART STYLES: anime = saturated gradient sky with bigclouds, layered hills or skyline, poles/props/trees (sakura, round, autumn), haze fx, sparkle or petal particles, clean flat shapes. cartoon = bright cheerful colours, bigclouds day, round trees, meadow flowers, balloon, hills. lofi = cosy night: skyline with windows, bokeh, rain, fx glass+window+mug or a lamp, warm accents, vinyl texture. storybook = dreamy pastel palette, pink bigclouds, sparkle, balloon, calm water. neon = night city, neon skyline, rain, bokeh, scanlines or vignette, cyan and magenta accents. cinematic = realistic moody palette, fewer layers, haze, vignette, letterbox. natural = outdoor daytime scene: blue sky gradient to warm horizon, big day clouds, green hills with low tint, meadow with grass or flowers, pine or round trees, fireflies or dust particles, warm earthy palette (greens, browns, sky blue, golden sun), ground kind grass, ambient or chill sound with wind texture. warm = golden hour or sunset scene: sky from deep blue through amber to peach, big dusk clouds, hills in warm orange-brown tones, autumn trees or round trees, lanterns or embers, warm brown/amber/gold palette, ambient sound. rustic = countryside or rural scene: open farmland or forest, meadow with wheat or dry grass, poles (fences), pine or bare trees, hills with moderate tint, dusty particles, earth-tone palette (olive, sienna, cream, bark brown), ground kind grass or sand, country feel with wind texture. golden = magic hour twilight: rich orange-gold sky, dramatic dusk bigclouds, water with warm reflections or meadow, silhouette ridges and trees against the glow, embers or fireflies, palette dominated by gold/amber/coral/deep blue, ambient or chill sound. auto = choose the style that best fits the subject, the brand's tone and audience — prefer natural, warm, rustic or golden for outdoor, nature, travel, food, camping, country, and lifestyle content.`;
 
 async function designScene(ask: string, apiKey: string): Promise<Any | null> {
   for (let attempt = 0; attempt < 2; attempt++) {
