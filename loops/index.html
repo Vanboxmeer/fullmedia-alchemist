@@ -90,10 +90,11 @@ input[type=number]{width:100%;background:var(--ground-3);color:var(--paper);bord
 <div class="grid">
 <section class="panel" aria-label="Options">
 <h2>Format</h2>
-<div class="row"><div><label for="shape">Shape</label><select id="shape"><option value="wide">Wide 16:9 (YouTube, ads)</option><option value="portrait">Portrait 9:16 (Shorts, TikTok, Reels)</option><option value="square">Square 1:1</option><option value="feed">Feed 4:5 (Instagram)</option></select></div>
-<div><label for="qual">Quality</label><select id="qual"><option value="std">Standard (smaller file)</option><option value="hd">High (sharper)</option></select></div></div>
+<div class="row"><div><label for="shape">Shape</label><select id="shape"><option value="wide">Wide 16:9</option><option value="portrait">Portrait 9:16</option><option value="square">Square 1:1</option><option value="feed">Feed 4:5</option></select></div>
+<div><label for="qual">Quality</label><select id="qual"><option value="std">Standard</option><option value="hd">High</option></select></div></div>
 <div id="panRow"><label for="pan">Framing <span class="hint">(which part of the scene)</span></label><input type="range" id="pan" min="0" max="100" value="50"><label class="pl chk"><input type="checkbox" id="drift"> Slow side-to-side drift</label></div>
 <p class="note" id="shapeInfo"></p>
+<p class="note">Wide is for YouTube and ads. Portrait is for Shorts, TikTok and Reels. Feed 4:5 is for Instagram. Standard makes smaller files; High is sharper.</p>
 <h2 style="margin-top:20px">Your scene</h2>
 <div class="tiles" id="tiles" role="group" aria-label="Scenes"></div>
 <label for="prompt">Describe a scene <span class="hint">(optional)</span></label>
@@ -171,9 +172,15 @@ input[type=number]{width:100%;background:var(--ground-3);color:var(--paper);bord
 <div class="bar dl" id="dl"></div>
 <p class="note">The preview runs on your device, so it costs nothing. Recording makes one seamless loop with your beat and audio. Making a 30 to 60 minute video from a loop comes in a later step.</p>
 <div class="panel below" id="lib"><h2>Your library <span class="hint" style="text-transform:none;letter-spacing:0">(kept in this browser)</span></h2>
-<div class="libh">Saved looks</div><ul class="lib" id="libLooks"></ul>
+<div class="libh">Saved looks <small>(tag them to group loops by theme)</small></div><div class="chips" id="tagBar"></div><ul class="lib" id="libLooks"></ul>
 <div class="libh">Audio: uploads and beats</div><ul class="lib" id="libAudio"></ul>
 <div class="libh">Recorded videos</div><ul class="lib" id="libVideos"></ul>
+<div class="libh">Playlists <small>(plan a longer video from several loops)</small></div>
+<div class="bar"><select id="plSel" aria-label="Playlist"></select><button class="mini" id="plNew" type="button">New playlist</button><button class="mini" id="plDel" type="button">Delete</button></div>
+<label for="plName" style="margin-top:8px">Playlist name</label><input type="text" id="plName" maxlength="60">
+<ul class="lib" id="plItems" style="margin-top:8px"></ul><div class="note" id="plInfo"></div>
+<div class="bar"><button class="btn" id="plCopy" type="button">Copy YouTube title and description</button></div>
+<textarea id="plText" readonly rows="9" style="display:none;margin-top:8px"></textarea>
 </div>
 </section>
 </div>
@@ -1120,6 +1127,7 @@ var stageEl=document.querySelector('.stage');
 function applyShape(){
  var sh=SHAPES[S.shape]||SHAPES.wide,d=S.q==='hd'?[sh.d[2],sh.d[3]]:[sh.d[0],sh.d[1]];
  if(cv.width!==d[0]||cv.height!==d[1]){cv.width=d[0];cv.height=d[1]}
+ cv.style.aspectRatio=d[0]+'/'+d[1];
  VW=Math.min(W,H*d[0]/d[1]);
  stageEl.style.maxWidth=d[0]/d[1]<1.6?'calc(72vh * '+(d[0]/d[1]).toFixed(4)+')':'';
  stageEl.style.margin=d[0]/d[1]<1.6?'0 auto':'';
@@ -1162,7 +1170,7 @@ if(EMB){
  var qs=function(k){var m=location.search.match(new RegExp('[?&]'+k+'=([^&]*)'));return m?decodeURIComponent(m[1]):''};
  if(SHAPES[qs('shape')])setShape(qs('shape'),qs('q')||'std');
  var sendUp=function(o){try{parent.postMessage(o,location.origin)}catch(e){}};
- $('embSave').addEventListener('click',function(){var r=snapshot();r.sku=EMBX.sku||'';r.brand=EMBX.brandName||'';sendUp({type:'loops-save',recipe:r});setStatus('Saved to your post.')});
+ $('embSave').addEventListener('click',function(){var r=snapshot();r.sku=EMBX.sku||'';r.brand=EMBX.brandName||'';r.tags=[EMBX.brandName,EMBX.sku].filter(Boolean).map(function(x){return String(x).toLowerCase().slice(0,24)});var lk=looks().filter(function(x){return!(r.sku&&x.sku===r.sku)});lk.unshift(r);setLooks(lk.slice(0,60));renderLib();sendUp({type:'loops-save',recipe:r});setStatus('Saved to your post.')});
  $('embClose').addEventListener('click',function(){sendUp({type:'loops-close'})});
  var EMBX={};
  window.addEventListener('message',function(ev){
@@ -1182,6 +1190,79 @@ if(EMB){
  sendUp({type:'loops-ready'});
 }
 applyShape();
+
+/* ---------- Library: tags and playlists (all in this browser) ---------- */
+var tagSel='',editTag='',PLK='loops-playlists',plCur='';
+function pls(){try{return JSON.parse(localStorage.getItem(PLK)||'[]')||[]}catch(e){return[]}}
+function setPls(a){try{localStorage.setItem(PLK,JSON.stringify(a))}catch(e){}}
+function curPl(){var a=pls();return a.filter(function(p){return p.id===plCur})[0]||a[0]||null}
+function lookById(id){return looks().filter(function(l){return l.id===id})[0]}
+function fmtT(sec){sec=Math.round(sec);var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60,p=function(n){return(n<10?'0':'')+n};return h?h+':'+p(m)+':'+p(s):m+':'+p(s)}
+function fmtLong(sec){var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=Math.round(sec%60);return(h?h+' h ':'')+(m?m+' min ':'')+((!h&&s)?s+' s':'')}
+function allTags(){var t={};looks().forEach(function(l){(l.tags||[]).forEach(function(x){t[x]=1})});return Object.keys(t).sort()}
+function parseTags(s){return String(s||'').split(',').map(function(x){return x.trim().toLowerCase().slice(0,24)}).filter(Boolean).filter(function(x,i,a){return a.indexOf(x)===i}).slice(0,8)}
+renderLib=function(){
+ var lk=looks(),tg=allTags(),h='';
+ if(tagSel&&tg.indexOf(tagSel)<0)tagSel='';
+ $('tagBar').innerHTML=tg.length?['<button class="chip" data-a="tagf" data-id="" aria-pressed="'+(!tagSel)+'">All</button>'].concat(tg.map(function(t){return'<button class="chip" data-a="tagf" data-id="'+esc(t)+'" aria-pressed="'+(tagSel===t)+'">'+esc(t)+'</button>'})).join(''):'';
+ var vis=lk.filter(function(l){return!tagSel||(l.tags||[]).indexOf(tagSel)>-1});
+ h+=vis.length?vis.map(function(l){
+  var shp=l.shape&&l.shape!=='wide'?' · '+(SHAPES[l.shape]||SHAPES.wide).n:'';
+  if(editTag===l.id)return'<li class="sel"><span class="nm"><input type="text" id="tagIn" value="'+esc((l.tags||[]).join(', '))+'" placeholder="tags, separated by commas" aria-label="Tags" style="width:100%"></span><span class="acts"><button class="mini" data-a="tagsave" data-id="'+l.id+'">Save</button></span></li>';
+  return'<li><span class="nm" data-a="load" data-id="'+l.id+'">'+esc(l.name)+'<small>'+esc(shp)+(l.loop?' · '+l.loop+' s':'')+'</small>'+((l.tags||[]).length?'<br><small>'+(l.tags||[]).map(esc).join(' · ')+'</small>':'')+'</span><span class="acts"><button class="mini" data-a="load" data-id="'+l.id+'">Load</button><button class="mini" data-a="tagedit" data-id="'+l.id+'">Tags</button><button class="mini" data-a="pladd" data-id="'+l.id+'">+ Playlist</button><button class="mini" data-a="dellook" data-id="'+l.id+'">Delete</button></span></li>'}).join(''):'<li class="empty">'+(lk.length?'No looks with that tag.':'Nothing saved yet. Press Save this look.')+'</li>';
+ $('libLooks').innerHTML=h;
+ if(editTag){var ti=$('tagIn');if(ti)ti.focus()}
+ Promise.all([idbAll('audio').catch(function(){return[]}),idbAll('video').catch(function(){return[]})]).then(function(r){
+  $('libAudio').innerHTML=r[0].length?r[0].map(function(a){return'<li><span>'+esc(a.name)+' <small>'+fmtMB(a.size)+'</small></span><span class="acts"><button class="mini" data-a="useaudio" data-id="'+a.id+'">Use</button><button class="mini" data-a="delaudio" data-id="'+a.id+'">Delete</button></span></li>'}).join(''):'<li class="empty">No audio yet.</li>';
+  $('libVideos').innerHTML=r[1].length?r[1].map(function(v){return'<li><span>'+esc(v.name)+' <small>'+fmtMB(v.size)+'</small></span><span class="acts"><button class="mini" data-a="playvid" data-id="'+v.id+'">Play</button><button class="mini" data-a="dlvid" data-id="'+v.id+'">Download</button><button class="mini" data-a="delvid" data-id="'+v.id+'">Delete</button></span></li>'}).join(''):'<li class="empty">No videos yet.</li>';
+ });
+ renderPl();
+};
+function renderPl(){
+ var a=pls(),p=curPl();
+ $('plSel').innerHTML=a.length?a.map(function(x){return'<option value="'+x.id+'"'+(p&&p.id===x.id?' selected':'')+'>'+esc(x.name)+'</option>'}).join(''):'<option value="">No playlists yet</option>';
+ $('plName').value=p?p.name:'';$('plName').disabled=!p;
+ if(!p){$('plItems').innerHTML='<li class="empty">Press New playlist, then + Playlist on a saved look.</li>';$('plInfo').textContent='';return}
+ var tot=0,h='';
+ p.items.forEach(function(it,i){var l=lookById(it.id);var L=l?(l.loop||12):0;tot+=L*it.rep;
+  h+='<li><span class="nm">'+(i+1)+'. '+esc(l?l.name:'(deleted look)')+' <small>'+(l?L+' s':'')+'</small></span><span class="acts"><input type="number" min="1" max="99" value="'+it.rep+'" data-a="plrep" data-i="'+i+'" aria-label="Plays" style="width:58px;padding:3px 6px"><button class="mini" data-a="plup" data-i="'+i+'" aria-label="Move up">↑</button><button class="mini" data-a="pldn" data-i="'+i+'" aria-label="Move down">↓</button><button class="mini" data-a="plrm" data-i="'+i+'">Remove</button></span></li>'});
+ $('plItems').innerHTML=h||'<li class="empty">Empty. Press + Playlist on a saved look.</li>';
+ $('plInfo').textContent=p.items.length?(p.items.length+' loop'+(p.items.length>1?'s':'')+', '+fmtLong(tot)+' in total (number on each row = how many times it plays). Making this one long video needs the server step, which comes later; for now copy the YouTube text and keep the plan.'):'';
+}
+function plText(){
+ var p=curPl();if(!p||!p.items.length)return'';
+ var t=0,ch=[],tg={};
+ p.items.forEach(function(it){var l=lookById(it.id);if(!l)return;ch.push(fmtT(t)+' '+l.name.split(':')[0]);t+=(l.loop||12)*it.rep;(l.tags||[]).forEach(function(x){tg[x]=1})});
+ var tags=Object.keys(tg);
+ return'Title: '+p.name+' | '+fmtLong(t).trim()+(tags.length?' | '+tags.slice(0,2).join(' & '):'')+' ambience\n\nDescription:\n'+p.name+'. Calm moving scenes and music for relaxing, working, dining and lounging.\n\n'+(ch.length>=3?'Chapters:\n'+ch.join('\n')+'\n\n':'')+(tags.length?tags.map(function(x){return'#'+x.replace(/\s+/g,'')}).join(' ')+'\n':'')+'Made with Alchemist Loops (fullmediaalchemist.com)';
+}
+$('lib').addEventListener('click',function(e){
+ var b=e.target.closest('[data-a]');if(!b)return;var a=b.getAttribute('data-a'),id=b.getAttribute('data-id'),i=+b.getAttribute('data-i'),pl;
+ if(a==='tagf'){tagSel=id||'';renderLib()}
+ else if(a==='tagedit'){editTag=id;renderLib()}
+ else if(a==='tagsave'){var all=looks();all.forEach(function(l){if(l.id===id)l.tags=parseTags($('tagIn').value)});setLooks(all);editTag='';renderLib()}
+ else if(a==='pladd'){var all2=pls();if(!all2.length){plCur='p'+Date.now();all2.push({id:plCur,name:'My playlist',items:[]})}var cp=all2.filter(function(x){return x.id===(curPl()||{}).id})[0]||all2[0];cp.items.push({id:id,rep:1});plCur=cp.id;setPls(all2);renderPl();setStatus('Added to playlist "'+cp.name+'".')}
+ else if(a==='plup'||a==='pldn'||a==='plrm'){var all3=pls(),c=all3.filter(function(x){return x.id===(curPl()||{}).id})[0];if(!c)return;
+  if(a==='plrm')c.items.splice(i,1);
+  else{var j=a==='plup'?i-1:i+1;if(j>=0&&j<c.items.length){var tmp=c.items[i];c.items[i]=c.items[j];c.items[j]=tmp}}
+  setPls(all3);renderPl()}
+});
+$('lib').addEventListener('change',function(e){
+ var b=e.target.closest('[data-a="plrep"]');if(!b)return;var all=pls(),c=all.filter(function(x){return x.id===(curPl()||{}).id})[0];if(!c)return;
+ c.items[+b.getAttribute('data-i')].rep=Math.max(1,Math.min(99,parseInt(b.value,10)||1));setPls(all);renderPl();
+});
+$('lib').addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.id==='tagIn'){var b=$('libLooks').querySelector('[data-a="tagsave"]');if(b)b.click()}});
+$('plSel').addEventListener('change',function(){plCur=this.value;renderPl()});
+$('plName').addEventListener('change',function(){var all=pls(),c=all.filter(function(x){return x.id===(curPl()||{}).id})[0];if(c){c.name=this.value.trim().slice(0,60)||c.name;setPls(all);renderPl()}});
+$('plNew').addEventListener('click',function(){var all=pls();plCur='p'+Date.now();all.push({id:plCur,name:'Playlist '+(all.length+1),items:[]});setPls(all);renderPl();$('plName').focus()});
+$('plDel').addEventListener('click',function(){var c=curPl();if(!c)return;setPls(pls().filter(function(x){return x.id!==c.id}));plCur='';renderPl()});
+$('plCopy').addEventListener('click',function(){var t=plText();if(!t){setStatus('Add at least one look to the playlist first.',true);return}
+ var done=function(){setStatus('YouTube text copied.')};
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,function(){$('plText').value=t;$('plText').style.display='block'});
+ else{$('plText').value=t;$('plText').style.display='block'}
+ $('plText').value=t;$('plText').style.display='block';
+});
+renderLib();
 
 })();
 </script>
