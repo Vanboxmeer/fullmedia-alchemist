@@ -3908,6 +3908,11 @@ async function loopPostSlides(p) {
   }
   return out;
 }
+function loopLines(p) {
+  const raw = String(p.post_copy || p.caption || '').replace(/https?:\/\/\S+/g, '').replace(/#\S+/g, '').replace(/\s+/g, ' ').trim();
+  const out = []; (raw.match(/[^.!?]+[.!?]?/g) || []).forEach((x) => { x = x.trim(); if (x.length >= 18 && x.length <= 110 && out.length < 3) out.push(x); });
+  return out;
+}
 function loopDesign(p, sh, words) {
   const bd = S.brandData || {};
   const hay = (String(S.brand || '') + ' ' + String(bd.description || bd.about || '') + ' ' + String(p.post_idea || '')).toLowerCase();
@@ -3926,7 +3931,7 @@ function openLoopStudio(p, shapeIn, opts) {
   const onMsg = (ev) => {
     if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
     const m = ev.data || {};
-    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(([assets, slides]) => { if (frame && frame.contentWindow) { const rc = lm.recipe && (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined)) ? lm.recipe : null; const dz = loopDesign(p, sh, slides.length ? [] : [idea, S.brand].filter(Boolean)); frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, recipe: rc, design: dz, auto: !!opts.auto }, location.origin); } });
+    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(([assets, slides]) => { if (frame && frame.contentWindow) { const rc = lm.recipe && (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined)) ? lm.recipe : null; const dz = loopDesign(p, sh, slides.length ? [] : [idea, S.brand].filter(Boolean)); frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: slides.length ? loopLines(p) : [], recipe: rc, design: dz, auto: !!opts.auto }, location.origin); } });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); try { renderCampaign(); } catch (e) {} toast('Loop saved to this post.', 'ok'); }
     else if (m.type === 'loops-close') sheet.close();
     else if (m.type === 'loops-recorded') { toast('Reel ready on this post.', 'ok'); setTimeout(() => { sheet.close(); repaintLoopBlocks(p.sku); try { renderCampaign(); } catch (e) {} }, 1200); }
