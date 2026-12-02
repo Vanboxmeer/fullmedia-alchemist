@@ -1,6 +1,6 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
-// alchemist-ad-brief (v10, 2026-12-02: no video from an unreadable article: refuses before charging, says why and how to fix; pasted text counts as the article) (v9, 2026-12-02: value-first video script for the brand's audience, written by Sonnet; the linked article is the subject, or its title as the topic when the page cannot be read; script-only pages are detected and reported)
+// alchemist-ad-brief (v12, 2026-12-02: reader identifies as FullmediaAlchemist-LinkReader, the name the owners' firewall rules allow) (v10, 2026-12-02: no video from an unreadable article: refuses before charging, says why and how to fix; pasted text counts as the article) (v9, 2026-12-02: value-first video script for the brand's audience, written by Sonnet; the linked article is the subject, or its title as the topic when the page cannot be read; script-only pages are detected and reported)
 //
 // Video-first posts. POST { action:'brief', brand, title?, note?, url?, index?, total?, previous?[], scenes?[], kind? }
 //   -> { ok, post_copy, general_hashtags, location_tag, hook, lines:[{t,hl}], cta, scene, scene_spec|null, image|null, thin, note, charged }
@@ -212,7 +212,7 @@ async function safeGet(rawUrl: string, accept: string, typeRe: RegExp, maxBytes:
     const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
     let res: Response;
     try {
-      res = await fetch(url.toString(), { redirect: 'manual', signal: ctrl.signal, headers: { 'User-Agent': 'FullmediaAlchemist-Preview/1.0 (+https://www.fullmediaalchemist.com)', 'Accept': accept } });
+      res = await fetch(url.toString(), { redirect: 'manual', signal: ctrl.signal, headers: { 'User-Agent': 'FullmediaAlchemist-LinkReader/1.0 (+https://www.fullmediaalchemist.com)', 'Accept': accept } });
     } catch { clearTimeout(timer); return null; }
     if (res.status >= 300 && res.status < 400) {
       clearTimeout(timer); try { await res.body?.cancel(); } catch { /* ignore */ }
@@ -439,7 +439,7 @@ Deno.serve(async (req: Request) => {
       : [401, 403, 429, 503].includes(readStatus) ? `the site refused our reader (error ${readStatus})`
       : readStatus ? `the site answered with error ${readStatus}` : 'the page could not be opened';
     const fix = shell ? 'Make the blog page serve its text as normal HTML (server-side rendering or pre-rendering), or paste the article text into the note.'
-      : [401, 403, 429, 503].includes(readStatus) ? 'In your site firewall or bot settings, allow requests whose User-Agent contains FullmediaAlchemist, or paste the article text into the note.'
+      : [401, 403, 429, 503].includes(readStatus) ? 'In your site firewall or bot settings, allow requests whose User-Agent contains FullmediaAlchemist-LinkReader, or paste the article text into the note.'
       : 'Check the link opens in a private window, or paste the article text into the note.';
     return json({ error: `I could not read that article (${why}), so no video was made and no credit was used. ${fix}`, code: 'unreadable', reason: why, fix }, 422);
   }
