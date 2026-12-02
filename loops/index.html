@@ -1252,6 +1252,7 @@ window.drawAd=function(c,t){
   c.globalAlpha=Math.min(1,fo)*ease((u-.3)/.5);c.shadowBlur=0;c.fillStyle=acc;
   var bw=Math.min(maxLw,w*.5)*ease((u-.3)/.6),by=y0+(lines.length-1)*lh+sz*.78;c.fillRect(x+w/2-bw/2,by,bw,Math.max(4,sz*.06));
   c.restore();
+  var wp=u/.3;if(wp<1){c.save();c.globalAlpha=.8*(1-wp);c.fillStyle=acc;c.fillRect(x+(wp*1.5-.25)*w,0,w*.1,H);c.restore()}
   c.save();c.fillStyle=acc;c.globalAlpha=.9;c.fillRect(x,H-7,w*(tt/L),7);c.restore();
  }else{
   BI.endCard=true;var e2=ease((tt-body)/.6);

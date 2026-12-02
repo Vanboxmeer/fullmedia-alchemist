@@ -2424,7 +2424,7 @@ function paintQuick() {
   let n = quickN();
   const draw = () => {
     const kind = quickKind(), shp = quickShape();
-    body.innerHTML = `<div class="field" style="margin-bottom:10px"><div class="seg" id="qKind" role="group" aria-label="Post type"><button type="button" data-k="pictures" aria-pressed="${kind === 'pictures'}">Pictures</button><button type="button" data-k="loop" aria-pressed="${kind === 'loop'}">Video reel</button></div>
+    body.innerHTML = `<div class="field" style="margin-bottom:10px"><div class="seg" id="qKind" role="group" aria-label="Post type"><button type="button" data-k="pictures" aria-pressed="${kind === 'pictures'}">Image or carousel</button><button type="button" data-k="loop" aria-pressed="${kind === 'loop'}">Video (from the post pictures)</button></div>
       <div class="seg" id="qShape" role="group" aria-label="Video shape" style="margin-top:8px;display:${kind === 'loop' ? 'inline-flex' : 'none'}">${Object.keys(LOOP_SHAPES).map((k) => `<button type="button" data-s="${k}" aria-pressed="${shp === k}">${LOOP_SHAPES[k]}</button>`).join('')}</div></div>
       <div class="qc-act"><div class="stepper" id="qStep"><button type="button" id="qMinus" aria-label="Fewer posts">−</button><output id="qN">${n}</output><button type="button" id="qPlus" aria-label="More posts">+</button></div>
       <button type="button" class="btn btn-gold btn-lg" id="qGo">${icons.spark} Make ${n} post${n === 1 ? '' : 's'}</button></div>
@@ -3945,7 +3945,7 @@ async function makeVideoPosts({ campaign, notes, count, items, plan, link, plats
         copy: d.post_copy || '', hashtags: normTags(d.general_hashtags || ''), location_tag: d.location_tag || '', scheduled_date: date, scheduled_time: '', campaign_id: campaign.id } });
       if (!r.sku) continue;
       skus.push(r.sku);
-      saveLoopPlan([r.sku], shape, { kind, beats: kind === 'ad' ? adBeats(d.post_copy) : [], url: shortUrl(br.url || link || ''), cta: kind === 'ad' ? 'Learn more' : '' });
+      saveLoopPlan([r.sku], shape, { kind, beats: kind === 'ad' ? adBeats(d.post_copy) : [], url: shortUrl(br.url || link || ''), cta: kind === 'ad' ? ((S.vopt && S.vopt.cta) || 'Learn more') : '', scene: (S.vopt && S.vopt.scene) || '', genre: (S.vopt && S.vopt.genre) || '', len: kind === 'loop' ? ((S.vopt && S.vopt.len) || 0) : 0 });
       b.update({ give: `Your idea + ✦ ${briefs.length}`, get: `${skus.length} of ${briefs.length} done` });
     }
     b.stop(true);
@@ -3976,12 +3976,13 @@ function loopLines(p) {
   return out;
 }
 function loopDesign(p, sh, words) {
-  const bd = S.brandData || {};
+  const bd = S.brandData || {}; const ov = loopOf(p) || {};
   const hay = (String(S.brand || '') + ' ' + String(bd.description || bd.about || '') + ' ' + String(p.post_idea || '')).toLowerCase();
   const map = [[/night|club|bar|lounge|dj|party|music|concert|event/, 'city', 'house', 'rain'], [/book|read|learn|school|study|library|kids/, 'forest', 'ambient', 'wind'], [/game|tech|app|software|ai|crypto|code|wheel|quest/, 'space', 'synth', 'none'], [/travel|beach|hotel|resort|island|surf|vacation/, 'palm', 'tropical', 'ocean'], [/food|cafe|coffee|restaurant|wine|kitchen|bakery|menu/, 'lanterns', 'chill', 'none'], [/park|nature|outdoor|hike|camp|garden|vapor|smooth/, 'aurora', 'ambient', 'wind']];
   let sc = 'rooftop', gn = 'lofi', tx = 'none';
   for (const m of map) { if (m[0].test(hay)) { sc = m[1]; gn = m[2]; tx = m[3]; break; } }
-  return { scene: sc, loop: 15, speed: 1, words: words.join('\n'), fx: 'neon', wcol: '#ffffff', wsize: 58, wpos: (sh === 'portrait' || sh === 'feed') ? 'middle' : 'bottom', genre: gn, tex: tx, seed: 1 };
+  if (ov.scene) { sc = ov.scene; tx = 'none'; } if (ov.genre) { gn = ov.genre; if (gn === 'none') tx = 'none'; }
+  return { scene: sc, loop: ov.len ? Math.max(6, Math.min(60, +ov.len)) : 15, speed: 1, words: words.join('\n'), fx: 'neon', wcol: '#ffffff', wsize: 58, wpos: (sh === 'portrait' || sh === 'feed') ? 'middle' : 'bottom', genre: gn, tex: tx, seed: 1 };
 }
 function openLoopStudio(p, shapeIn, opts) {
   opts = opts || {};
@@ -4005,8 +4006,11 @@ function openLoopStudio(p, shapeIn, opts) {
   frame = sheet.el.querySelector('iframe');
 }
 function canMakeVideo() { return !!S.isAdmin || !isFreePlan(); }
+const VID_SCENES = [['', 'Auto (from your idea)'], ['city', 'Night city, rain'], ['rooftop', 'Rooftop sunset'], ['xmas', 'Christmas evening'], ['lanterns', 'Lantern festival'], ['palm', 'Palm beach'], ['reef', 'Coral reef'], ['forest', 'Forest fireflies'], ['aurora', 'Aurora lake'], ['winter', 'Snowy night'], ['desert', 'Desert dunes'], ['space', 'Space drift'], ['waves', 'Cartoon waves'], ['synth', 'Synthwave'], ['pixel', '8-bit world']];
+const VID_MUSIC = [['', 'Auto (fits the scene)'], ['lofi', 'Lo-fi chill'], ['house', 'Chill house'], ['chill', 'Downtempo'], ['synth', 'Synthwave'], ['tropical', 'Tropical'], ['holiday', 'Cosy holiday'], ['ambient', 'Ambient, no drums'], ['none', 'No music']];
+S.vopt = S.vopt || { scene: '', genre: '', len: 0, cta: '' };
 function outFieldHtml(id) {
-  return `<div class="field out-field"><span class="label">Format</span><div class="seg" id="${id}" role="group" aria-label="Format"><button type="button" data-o="standard">Image or carousel</button><button type="button" data-o="video">Video</button></div><div class="seg" id="${id}T" role="group" aria-label="Video type" style="display:none;margin-top:8px"><button type="button" data-t="ad">Short ad</button><button type="button" data-t="loop">Ambient loop</button></div> <div class="seg" id="${id}S" role="group" aria-label="Video shape" style="display:none;margin-top:8px"><button type="button" data-s="portrait">Portrait 9:16</button><button type="button" data-s="wide">Wide 16:9</button><button type="button" data-s="square">Square 1:1</button><button type="button" data-s="feed">Feed 4:5</button></div><span class="hint" id="${id}H"></span></div>`;
+  return `<div class="field out-field"><span class="label">Format</span><div class="seg" id="${id}" role="group" aria-label="Format"><button type="button" data-o="standard">Image or carousel</button><button type="button" data-o="video">Video</button></div><div class="seg" id="${id}T" role="group" aria-label="Video type" style="display:none;margin-top:8px"><button type="button" data-t="ad">Short ad</button><button type="button" data-t="loop">Ambient loop</button></div> <div class="seg" id="${id}S" role="group" aria-label="Video shape" style="display:none;margin-top:8px"><button type="button" data-s="portrait">Portrait 9:16</button><button type="button" data-s="wide">Wide 16:9</button><button type="button" data-s="square">Square 1:1</button><button type="button" data-s="feed">Feed 4:5</button></div><div class="row" id="${id}O" style="display:none;gap:10px;flex-wrap:wrap;margin-top:8px"><label class="small muted" style="display:grid;gap:3px">Scene<select class="input" data-v="scene">${VID_SCENES.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" style="display:grid;gap:3px">Music<select class="input" data-v="genre">${VID_MUSIC.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" data-vl="len" style="display:grid;gap:3px">Length<select class="input" data-v="len"><option value="0">Auto (15 s)</option><option value="30">30 s</option><option value="45">45 s</option><option value="60">60 s</option></select></label><label class="small muted" data-vl="cta" style="display:grid;gap:3px">Ends with<input class="input" data-v="cta" maxlength="28" placeholder="Learn more" style="min-width:150px"></label></div><span class="hint" id="${id}H"></span></div>`;
 }
 function wireOutField(id, onChange) {
   const el = document.getElementById(id); if (!el) return;
@@ -4024,7 +4028,9 @@ function wireOutField(id, onChange) {
     const sg = document.getElementById(id + 'S');
     if (sg) { sg.style.display = vid ? 'inline-flex' : 'none'; $$('[data-s]', sg).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === (S.loopShape || 'portrait')))); }
     if (fm) { const fld = fm.closest('.field') || fm.parentElement; if (fld) fld.style.display = vid ? 'none' : ''; }
+    const og = document.getElementById(id + 'O'); if (og) { og.style.display = vid ? 'flex' : 'none'; const ln = og.querySelector('[data-vl="len"]'), ct = og.querySelector('[data-vl="cta"]'); if (ln) ln.style.display = m === 'loop' ? 'grid' : 'none'; if (ct) ct.style.display = m === 'ad' ? 'grid' : 'none'; $$('[data-v]', og).forEach((x) => { const k = x.dataset.v; x.value = String(S.vopt[k] == null ? '' : S.vopt[k]); }); }
   };
+  { const og0 = document.getElementById(id + 'O'); if (og0) $$('[data-v]', og0).forEach((x) => { x.onchange = x.oninput = () => { const k = x.dataset.v; S.vopt[k] = k === 'len' ? (+x.value || 0) : x.value; }; }); }
   const sgEl = document.getElementById(id + 'S');
   if (sgEl) $$('[data-s]', sgEl).forEach((b) => b.onclick = () => { S.loopShape = b.dataset.s; S.shapePicked = true; paint(); if (onChange) onChange(); });
   const tgEl = document.getElementById(id + 'T');
