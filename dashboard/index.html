@@ -2236,7 +2236,7 @@ function renderHome() {
           <button type="button" class="btn btn-gold btn-lg" id="compGo">${icons.spark} Transmute</button>
           <span class="small muted" id="optSum"></span>
           <div class="spacer"></div>
-          <div class="comp-alt"><button type="button" class="btn btn-ghost" id="topBtn">Review my top posts</button><button type="button" class="btn btn-ghost" id="recapNew">Make a recap</button><button type="button" class="btn btn-ghost" id="ownNew">My own content</button><button type="button" class="btn btn-ghost" id="ideasBtn">${icons.spark} Give me ideas</button></div>
+          <div class="comp-alt"><button type="button" class="btn btn-ghost" id="topBtn">Review my top posts</button><button type="button" class="btn btn-ghost" id="recapNew">Make a recap</button><button type="button" class="btn btn-ghost" id="ideasBtn">${icons.spark} Give me ideas</button></div>
         </div>
         <div id="ideas"></div>
         <div id="compMsg"></div>
@@ -2318,7 +2318,7 @@ function campCardHtml(c) {
 function compCount() { return comp.listOn ? comp.items.length : comp.count; }
 function optSummary() {
   const el = $('#optSum'); if (!el) return;
-  const fmt = isVideoFirst() ? (outMode() === 'loop' ? 'ambient loops' : 'short video ads') : isCar(comp.format) ? `${carN(comp.format)}-slide carousels` : { single: 'one image each', mixed: 'mixed slides' }[comp.format] || 'mixed slides';
+  const fmt = isVideoFirst() ? (outMode() === 'loop' ? 'ambient loops' : 'short videos') : isCar(comp.format) ? `${carN(comp.format)}-slide carousels` : { single: 'one image each', mixed: 'mixed slides' }[comp.format] || 'mixed slides';
   const li = $('#compLink'); const h = li ? hostOf(normalizeUrl(li.value)) : '';
   const n = compCount();
   el.textContent = comp.listOn
@@ -2438,11 +2438,11 @@ function paintQuick() {
   let n = quickN();
   const draw = () => {
     const kind = quickKind(), shp = quickShape();
-    body.innerHTML = `<div class="field" style="margin-bottom:10px"><div class="seg" id="qKind" role="group" aria-label="Post type"><button type="button" data-k="pictures" aria-pressed="${kind === 'pictures'}">Image or carousel</button><button type="button" data-k="loop" aria-pressed="${kind === 'loop'}">Video ad</button></div>
+    body.innerHTML = `<div class="field" style="margin-bottom:10px"><div class="seg" id="qKind" role="group" aria-label="Post type"><button type="button" data-k="pictures" aria-pressed="${kind === 'pictures'}">Image or carousel</button><button type="button" data-k="loop" aria-pressed="${kind === 'loop'}">Short video</button></div>
       <div class="seg" id="qShape" role="group" aria-label="Video shape" style="margin-top:8px;display:${kind === 'loop' ? 'inline-flex' : 'none'}">${Object.keys(LOOP_SHAPES).map((k) => `<button type="button" data-s="${k}" aria-pressed="${shp === k}">${LOOP_SHAPES[k]}</button>`).join('')}</div></div>
       <div class="qc-act"><div class="stepper" id="qStep"><button type="button" id="qMinus" aria-label="Fewer posts">−</button><output id="qN">${n}</output><button type="button" id="qPlus" aria-label="More posts">+</button></div>
       <button type="button" class="btn btn-gold btn-lg" id="qGo">${icons.spark} Make ${n} post${n === 1 ? '' : 's'}</button></div>
-      <p class="hint" style="margin-top:8px">${kind === 'loop' ? `Looks at your blog when you press it, then makes one short video ad (${LOOP_SHAPES[shp]}) for each of your newest posts: a script from the article, its own picture moving behind the words, your logo and colours, and the link in the caption. Drawn on your device. ✦ ${n} credit${n === 1 ? '' : 's'}. Nothing to type.` : `Looks at your blog when you press it, then makes one 3-image post for each of your newest posts (last 60 days only). ✦ ${costOf(n, QUICK_FMT)} credits. Nothing to type.`}</p>
+      <p class="hint" style="margin-top:8px">${kind === 'loop' ? `Looks at your blog when you press it, then makes one short video (${LOOP_SHAPES[shp]}) for each of your newest posts: a script from the article, its own picture moving behind the words, your logo and colours, and the link in the caption. Drawn on your device. ✦ ${n} credit${n === 1 ? '' : 's'}. Nothing to type.` : `Looks at your blog when you press it, then makes one 3-image post for each of your newest posts (last 60 days only). ✦ ${costOf(n, QUICK_FMT)} credits. Nothing to type.`}</p>
       <div id="qNone"></div>`;
     $$('#qKind [data-k]').forEach((b) => b.onclick = () => { quickSet('fa-quick-kind', b.dataset.k); draw(); });
     $$('#qShape [data-s]').forEach((b) => b.onclick = () => { quickSet('fa-quick-shape', b.dataset.s); draw(); });
@@ -2557,10 +2557,19 @@ async function blogFromForm(want) {
     b.stop(false); paintQuick();
     if (e.status === 401) return;
     if (campaign) {
-      if (maybeStillMaking(e) && await postsAppeared(campaign.id, 0, 4)) { setBrandChrome(); openCampaign(campaign.id); toast(STILL_MAKING_TOAST, 'ok', 8000); loadProgress(true); return; }
+      if (maybeStillMaking(e) && await postsAppeared(campaign.id, 0, 4)) { setBrandChrome(); openCampaign(campaign.id); toast(STILL_MAKING_TOAST, ‘ok’, 8000); loadProgress(true); return; }
+      /* 2026-12-03: auto-archive empty blog campaigns so users don’t see ghost entries */
+      const anyPosts = await postsAppeared(campaign.id, 0, 1).catch(() => false);
+      if (!anyPosts) {
+        await api(‘manage-campaign’, { body: { brand: S.brand, campaignId: campaign.id, action: ‘archive’ } }).catch(() => {});
+        await loadBrand(S.brand).catch(() => {});
+        goHome();
+        err(e.message || ‘Your blog couldn’t be read right now. No campaign was kept — try again in a moment.’);
+        return;
+      }
       await loadBrand(S.brand).catch(() => {});
       openCampaign(campaign.id);
-      toast('The campaign was saved, but the posts couldn’t be made: ' + e.message, 'err', 9000);
+      toast(‘The campaign was saved, but the posts couldn’t be made: ‘ + e.message, ‘err’, 9000);
       return;
     }
     err(e.message);
@@ -2830,7 +2839,6 @@ function renderCampaign() {
           </div>
         </div>
         <div class="camp-actions">
-          ${c.name === 'My own content' ? '<button type="button" class="btn btn-gold" id="moreBtn2">Add my own content</button>' : ''}
           <button type="button" class="btn btn-ghost" id="editCamp">Edit campaign</button>
           ${posts.length >= 2 ? '<button type="button" class="btn btn-ghost" id="recapBtn">Make a recap</button>' : ''}
           <button type="button" class="icon-btn" id="campMenu" aria-label="More campaign actions">${icons.dots}</button>
@@ -3114,10 +3122,10 @@ function postCardHtml(p, i) {
   const seal = !fin && isSealed(p);
   return `<article class="card post${isDueSoon(p) ? ' is-due' : ''}${fin ? ' finishing' : ''}${seal ? ' sealed' : ''}" data-sku="${esc(p.sku)}" style="animation-delay:${Math.min(i, 8) * 60}ms"${fin ? ' aria-busy="true"' : ''}>
     ${seal && !media.length ? sealVeilHtml(p, i) : ''}
-    ${isOwnPost(p) && !media.length && !p.source_link && !p.external_id ? '' : `<div class="media${isOwnPost(p) && !media.length ? ' own' : ''}" data-idx="0">
+    ${`<div class="media" data-idx="0">
       ${seal && media.length ? sealVeilHtml(p, i) : ''}
       ${fin ? finVeilHtml(p) : ''}
-      ${media.length ? `<div class="media-track">${media.map((u, n) => `<img src="${esc(u)}" alt="Slide ${n + 1}" loading="${i < 3 ? 'eager' : 'lazy'}" draggable="false">`).join('')}</div>` : `<div class="noimg">${isOwnPost(p) ? `<span><b>Your own content</b>${p.external_id ? `<br>ID ${esc(p.external_id)}` : ''}${p.source_link ? `<br><a href="${esc(safeHttpUrl(p.source_link))}" target="_blank" rel="noopener">Open the original</a>` : ''}</span>` : 'No image yet.<br>Use Redo to design it.'}</div>`}
+      ${media.length ? `<div class="media-track">${media.map((u, n) => `<img src="${esc(u)}" alt="Slide ${n + 1}" loading="${i < 3 ? 'eager' : 'lazy'}" draggable="false">`).join('')}</div>` : `<div class="noimg">No image yet.<br>Use Redo to design it.</div>`}
       ${media.length && !fin && !seal ? `<button type="button" class="media-ed" data-a="imged" title="Change one thing on this image and keep the rest" aria-label="Edit this image"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>Edit image</span></button>` : ''}
       ${media.length > 1 ? `<button type="button" class="nav prev" aria-label="Previous slide">${icons.left}</button><button type="button" class="nav next" aria-label="Next slide">${icons.right}</button>
         <div class="dots">${media.map((_, n) => `<i class="${n === 0 ? 'on' : ''}"></i>`).join('')}</div><span class="count">1/${media.length}</span>` : ''}
@@ -3915,7 +3923,7 @@ function loopVideoFor(sku) {
 }
 async function paintLoopBlock(root, p) {
   const blk = root && root.querySelector ? root.querySelector('.loopblk') : null; if (!blk || !p) return;
-  const lm = loopOf(p) || {}, shp = LOOP_SHAPES[lm.shape] || 'Wide 16:9', v = await loopVideoFor(p.sku), lab = lm.kind === 'ad' ? 'Video ad' : 'Reel';
+  const lm = loopOf(p) || {}, shp = LOOP_SHAPES[lm.shape] || 'Wide 16:9', v = await loopVideoFor(p.sku), lab = lm.kind === 'ad' ? 'Short video' : 'Reel';
   if (v && v.blob) {
     const url = URL.createObjectURL(v.blob);
     blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">${(v.size / 1048576).toFixed(1)} MB · made on your device</span></div><video controls loop playsinline preload="metadata" src="${url}" style="width:100%;max-height:380px;border-radius:12px;background:#000"></video><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><a class="btn btn-gold btn-sm" download="${esc(v.name || 'reel.mp4')}" href="${url}">Download video</a><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Edit the ${lm.kind === 'ad' ? 'video' : 'reel'}</button><button type="button" class="btn btn-ghost btn-sm" data-lo="redo">Make it again</button></div>`;
@@ -3951,7 +3959,7 @@ function adBeats(copy) {
   return out;
 }
 
-/* The page's own picture for a video ad: kept on this device (small JPEG) so the studio can draw it moving behind the words. */
+/* The page's own picture for a short video: kept on this device (small JPEG) so the studio can draw it moving behind the words. */
 async function adImgSave(sku, dataUrl) {
   try {
     const bmp = await createImageBitmap(await (await fetch(dataUrl)).blob());
@@ -4026,20 +4034,55 @@ async function makeVideoPosts({ campaign, notes, count, items, plan, link, plats
 }
 function startVideoQueue(skus) {
   S.vq = (skus || []).slice();
+  if (!S.vq.length) return;
+  // Mark all video SKUs as finishing so cards show "Transmuting…"
+  S.vq.forEach((k) => S.finishing.add(k));
+  if (S.view === 'campaign') renderCampaign(); else if (S.view === 'home') renderHome();
+  toast(S.vq.length > 1 ? `Making ${S.vq.length} videos one after another. Keep this tab open.` : 'Making your video now. Keep this tab open.', 'ok', 6000);
   let tries = 0;
   const go = () => {
     if (!S.vq || !S.vq.length) return;
     const p0 = (S.posts || []).find((x) => x.sku === S.vq[0]);
     if (!p0) { if (tries++ < 30) setTimeout(go, 500); return; }
-    toast(S.vq.length > 1 ? `Making ${S.vq.length} videos one after another. Keep this tab open.` : 'Making your video now. Keep this tab open.', 'ok', 6000);
-    openLoopStudio(p0, null, { auto: true });
+    _runLoopHidden(p0);
   };
   setTimeout(go, 1500);
 }
 function nextVideoInQueue(done) {
+  // Remove finished SKU from finishing state
+  S.finishing.delete(done);
+  repaintLoopBlocks(done);
+  if (S.view === 'campaign') renderCampaign(); else if (S.view === 'home') renderHome();
   const q = S.vq || []; const i = q.indexOf(done); if (i < 0) return;
   S.vq = q.slice(i + 1); const nx = S.vq[0]; if (!nx) { toast('All your videos are ready. Open each post to play or download.', 'ok', 7000); return; }
-  const np = (S.posts || []).find((x) => x.sku === nx); if (np) setTimeout(() => openLoopStudio(np, null, { auto: true }), 1600);
+  const np = (S.posts || []).find((x) => x.sku === nx); if (np) setTimeout(() => _runLoopHidden(np), 1600);
+}
+/* Hidden iframe loop generation — runs the loop studio off-screen so the user
+   sees "Transmuting…" on the card instead of the full editor. */
+function _runLoopHidden(p) {
+  const lm = loopOf(p) || {}, sh = LOOP_SHAPES[lm.shape] ? lm.shape : 'wide';
+  const bd = S.brandData || {}, ds = bd.design_system || {}, pal = ds.palette || {};
+  const cols = [pal.ground, pal.accent, pal.primary, pal.secondary, bd.primary_color, bd.card_bg].filter((c, i, a) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) && a.indexOf(c) === i);
+  const idea = (() => { let t = String(p.post_idea || '').replace(/\s+/g, ' ').trim(); const head = t.split(/\s*[:|—–]\s*/)[0]; if (head && head.length >= 8) t = head; if (t.length > 40) { t = t.slice(0, 40); t = t.slice(0, Math.max(t.lastIndexOf(' '), 20)); } return t; })();
+  // Create a hidden container for the iframe
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1100px;height:800px;overflow:hidden;pointer-events:none;opacity:0';
+  wrap.setAttribute('data-vq-sku', p.sku);
+  wrap.innerHTML = '<iframe title="Loop auto-gen" allow="autoplay" src="/loops/?embed=1&shape=' + sh + '" style="width:100%;height:100%;border:0"></iframe>';
+  document.body.appendChild(wrap);
+  const frame = wrap.querySelector('iframe');
+  const cleanup = () => { try { wrap.remove(); } catch (e) {} window.removeEventListener('message', onMsg); };
+  const onMsg = (ev) => {
+    if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
+    const m = ev.data || {};
+    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); } const rc = lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand } : null, recipe: rc, design: dz, auto: true }, location.origin); } });
+    else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); if (m.recipe && m.recipe.ad && m.recipe.ad.beats && m.recipe.ad.beats.length) saveLoopPlan([p.sku], (m.recipe.shape || sh), { beats: m.recipe.ad.beats, hls: m.recipe.ad.hls || [], cta: m.recipe.ad.cta || lm.cta || '' }); }
+    else if (m.type === 'loops-close') cleanup();
+    else if (m.type === 'loops-recorded') { toast('Reel ready on this post.', 'ok'); cleanup(); nextVideoInQueue(p.sku); }
+  };
+  window.addEventListener('message', onMsg);
+  // Safety timeout: clean up if nothing happens in 5 minutes
+  setTimeout(() => { if (document.body.contains(wrap)) { cleanup(); S.finishing.delete(p.sku); if (S.view === 'campaign') renderCampaign(); else if (S.view === 'home') renderHome(); nextVideoInQueue(p.sku); } }, 5 * 60 * 1000);
 }
 function loopLines(p) {
   const raw = String(p.post_copy || p.caption || '').replace(/https?:\/\/\S+/g, '').replace(/#\S+/g, '').replace(/\s+/g, ' ').trim();
@@ -4085,7 +4128,7 @@ function vidStyleKey() { return 'fa-vstyle:' + (S.brand || ''); }
 const VID_MUSIC = [['', 'Auto (fits the scene)'], ['lofi', 'Lo-fi chill'], ['house', 'Chill house'], ['chill', 'Downtempo'], ['synth', 'Synthwave'], ['tropical', 'Tropical'], ['holiday', 'Cosy holiday'], ['ambient', 'Ambient, no drums'], ['none', 'No music']];
 S.vopt = S.vopt || { scene: '', genre: '', len: 0, cta: '', style: '' };
 function outFieldHtml(id) {
-  return `<div class="field out-field"><span class="label">Format</span><div class="seg" id="${id}" role="group" aria-label="Format"><button type="button" data-o="standard">Image or carousel</button><button type="button" data-o="ad">Short video ad</button><button type="button" data-o="loop">Ambient loop</button></div><div class="seg" id="${id}T" role="group" aria-label="Video type" style="display:none!important;margin-top:8px"><button type="button" data-t="ad">Short ad</button><button type="button" data-t="loop">Ambient loop</button></div> <div class="seg" id="${id}S" role="group" aria-label="Video shape" style="display:none;margin-top:8px"><button type="button" data-s="portrait">Portrait 9:16</button><button type="button" data-s="wide">Wide 16:9</button><button type="button" data-s="square">Square 1:1</button><button type="button" data-s="feed">Feed 4:5</button></div><div class="row" id="${id}O" style="display:none;gap:10px;flex-wrap:wrap;margin-top:8px"><label class="small muted" style="display:grid;gap:3px">Video art style<select class="input" data-v="style">${VID_STYLES.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" style="display:grid;gap:3px">Scene<select class="input" data-v="scene">${VID_SCENES.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" style="display:grid;gap:3px">Music<select class="input" data-v="genre">${VID_MUSIC.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" data-vl="len" style="display:grid;gap:3px">Length<select class="input" data-v="len"><option value="0">Auto (15 s)</option><option value="30">30 s</option><option value="45">45 s</option><option value="60">60 s</option></select></label><label class="small muted" data-vl="cta" style="display:grid;gap:3px">Ends with<input class="input" data-v="cta" maxlength="28" placeholder="Learn more" style="min-width:150px"></label></div><span class="hint" id="${id}H"></span></div>`;
+  return `<div class="field out-field"><span class="label">Format</span><div class="seg" id="${id}" role="group" aria-label="Format"><button type="button" data-o="standard">Image or carousel</button><button type="button" data-o="ad">Short video</button><button type="button" data-o="loop">Ambient loop</button></div><div class="seg" id="${id}T" role="group" aria-label="Video type" style="display:none!important;margin-top:8px"><button type="button" data-t="ad">Short video</button><button type="button" data-t="loop">Ambient loop</button></div> <div class="seg" id="${id}S" role="group" aria-label="Video shape" style="display:none;margin-top:8px"><button type="button" data-s="portrait">Portrait 9:16</button><button type="button" data-s="wide">Wide 16:9</button><button type="button" data-s="square">Square 1:1</button><button type="button" data-s="feed">Feed 4:5</button></div><div class="row" id="${id}O" style="display:none;gap:10px;flex-wrap:wrap;margin-top:8px"><label class="small muted" style="display:grid;gap:3px">Video art style<select class="input" data-v="style">${VID_STYLES.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" style="display:grid;gap:3px">Scene<select class="input" data-v="scene">${VID_SCENES.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" style="display:grid;gap:3px">Music<select class="input" data-v="genre">${VID_MUSIC.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" data-vl="len" style="display:grid;gap:3px">Length<select class="input" data-v="len"><option value="0">Auto (15 s)</option><option value="30">30 s</option><option value="45">45 s</option><option value="60">60 s</option></select></label><label class="small muted" data-vl="cta" style="display:grid;gap:3px">Ends with<input class="input" data-v="cta" maxlength="28" placeholder="Learn more" style="min-width:150px"></label></div><span class="hint" id="${id}H"></span></div>`;
 }
 function wireOutField(id, onChange) {
   const el = document.getElementById(id); if (!el) return;
@@ -4549,7 +4592,6 @@ function openPostFormats(p) {
 /* ── Redo with a note ───────────────────────────────────────────────── */
 function openRedo(p) {
   closeMenus();
-  if (isOwnPost(p)) { toast('This one is your own content, so there’s no picture to redo. Use Edit to change the caption.', 'info', 6000); return; }
   const rdCamp = (S.campaigns || []).find((x) => x.id === p.campaign_id) || {};
   // 2026-10-08: two sources. "Campaign brief" is the original redo
   // (submit-client-feedback). "This post's own brief" rewrites the post from
