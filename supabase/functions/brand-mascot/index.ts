@@ -144,7 +144,7 @@ Deno.serve(async (req: Request) => {
   try {
     if (logoBuf) {
       const form = new FormData();
-      form.append('model', 'gpt-image-1-mini');
+      form.append('model', 'gpt-image-2.6-flare');
       form.append('image', new Blob([logoBuf], { type: 'image/png' }), 'logo.png');
       form.append('prompt', prompt); form.append('size', '1024x1024'); form.append('n', '1');
       form.append('background', 'transparent'); form.append('output_format', 'png');
@@ -152,7 +152,7 @@ Deno.serve(async (req: Request) => {
     } else {
       genRes = await fetch('https://api.openai.com/v1/images/generations', {
         method: 'POST', headers: { Authorization: `Bearer ${OPENAI_KEY}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ model: 'gpt-image-1-mini', prompt, size: '1024x1024', n: 1, background: 'transparent', output_format: 'png' }),
+        body: JSON.stringify({ model: 'gpt-image-2.6-flare', prompt, size: '1024x1024', n: 1, background: 'transparent', output_format: 'png' }),
       });
     }
   } catch (e) { console.error('brand-mascot: image call', (e as Error).message); return await fail('I could not draw the mascot just now. You were not charged. Please try again.'); }

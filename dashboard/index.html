@@ -2348,7 +2348,7 @@ function wireComposer(prefill) {
   wireFmtField(seg.parentElement, () => comp.format, (f) => { comp.format = f; paintFmt(); });
   paintFmt();
   // Same Format row as the other create screens; remembers the last choice (not on free plans, where video is locked).
-  try { const lv = localStorage.getItem('fa-compout'); if ((lv === 'ad' || lv === 'loop') && outMode() === 'standard' && canMakeVideo()) { S.out = lv; S.lastVid = lv; if (!S.shapePicked) S.loopShape = lv === 'loop' ? 'wide' : 'portrait'; } } catch (e) {}
+  try { const lv = null; /* 2026-12-04: always open on Image or carousel; video is chosen on purpose, never remembered */ if ((lv === 'ad' || lv === 'loop') && outMode() === 'standard' && canMakeVideo()) { S.out = lv; S.lastVid = lv; if (!S.shapePicked) S.loopShape = lv === 'loop' ? 'wide' : 'portrait'; } } catch (e) {}
   wireOutField('compOut', () => {
     const m = outMode();
     try { localStorage.setItem('fa-compout', m === 'ad' || m === 'loop' ? m : 'standard'); } catch (e) {}
@@ -2557,19 +2557,19 @@ async function blogFromForm(want) {
     b.stop(false); paintQuick();
     if (e.status === 401) return;
     if (campaign) {
-      if (maybeStillMaking(e) && await postsAppeared(campaign.id, 0, 4)) { setBrandChrome(); openCampaign(campaign.id); toast(STILL_MAKING_TOAST, ‘ok’, 8000); loadProgress(true); return; }
+      if (maybeStillMaking(e) && await postsAppeared(campaign.id, 0, 4)) { setBrandChrome(); openCampaign(campaign.id); toast(STILL_MAKING_TOAST, 'ok', 8000); loadProgress(true); return; }
       /* 2026-12-03: auto-archive empty blog campaigns so users don’t see ghost entries */
       const anyPosts = await postsAppeared(campaign.id, 0, 1).catch(() => false);
       if (!anyPosts) {
-        await api(‘manage-campaign’, { body: { brand: S.brand, campaignId: campaign.id, action: ‘archive’ } }).catch(() => {});
+        await api('manage-campaign', { body: { brand: S.brand, campaignId: campaign.id, action: 'archive' } }).catch(() => {});
         await loadBrand(S.brand).catch(() => {});
         goHome();
-        err(e.message || ‘Your blog couldn’t be read right now. No campaign was kept — try again in a moment.’);
+        err(e.message || "Your blog couldn't be read right now. No campaign was kept. Try again in a moment.");
         return;
       }
       await loadBrand(S.brand).catch(() => {});
       openCampaign(campaign.id);
-      toast(‘The campaign was saved, but the posts couldn’t be made: ‘ + e.message, ‘err’, 9000);
+      toast("The campaign was saved, but the posts couldn't be made: " + e.message, 'err', 9000);
       return;
     }
     err(e.message);
