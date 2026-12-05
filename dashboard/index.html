@@ -463,6 +463,7 @@ details.adv[open] summary::before{content:"−"}
 @media (max-width:420px){.posts{grid-template-columns:1fr}}
 .post{overflow:hidden;display:flex;flex-direction:column;animation:viewIn .45s var(--ease) both}
 .media{position:relative;aspect-ratio:4/5;background:var(--surface-2);overflow:hidden}
+.media.vid{aspect-ratio:auto;min-height:180px}
 .media.own{aspect-ratio:auto;height:96px}
 .vs-stage{display:grid;place-items:center}.vs-stage canvas,.vs-stage video{width:auto;max-width:100%;max-height:46vh;aspect-ratio:9/16;border-radius:14px;background:#000}
 .progress-line{height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden}.progress-line>div{height:100%;width:0;background:var(--gold);transition:width .2s linear}
@@ -3120,9 +3121,10 @@ function postCardHtml(p, i) {
   const approved = String(p.approval_status || '').toLowerCase() === 'approved';
   const fin = isFinishing(p);
   const seal = !fin && isSealed(p);
+  const vidOnly = !media.length && !!loopOf(p); /* 2026-12-05: a video post has no picture, so no empty picture box above it */
   return `<article class="card post${isDueSoon(p) ? ' is-due' : ''}${fin ? ' finishing' : ''}${seal ? ' sealed' : ''}" data-sku="${esc(p.sku)}" style="animation-delay:${Math.min(i, 8) * 60}ms"${fin ? ' aria-busy="true"' : ''}>
     ${seal && !media.length ? sealVeilHtml(p, i) : ''}
-    ${`<div class="media" data-idx="0">
+    ${vidOnly && !fin ? '' : `<div class="media${vidOnly ? ' vid' : ''}" data-idx="0">
       ${seal && media.length ? sealVeilHtml(p, i) : ''}
       ${fin ? finVeilHtml(p) : ''}
       ${media.length ? `<div class="media-track">${media.map((u, n) => `<img src="${esc(u)}" alt="Slide ${n + 1}" loading="${i < 3 ? 'eager' : 'lazy'}" draggable="false">`).join('')}</div>` : `<div class="noimg">No image yet.<br>Use Redo to design it.</div>`}
@@ -3968,6 +3970,15 @@ async function adImgSave(sku, dataUrl) {
     localStorage.setItem('fa-adimg:' + sku, cv.toDataURL('image/jpeg', 0.8));
   } catch (e) {}
 }
+/* 2026-12-05: when the article has no picture, borrow one of this brand's own post pictures so the video is on brand and different each time. */
+async function brandArtSlides(p) {
+  try {
+    const pool = (S.posts || []).filter((x) => x.sku !== p.sku && !loopOf(x) && (x.media_urls || []).filter(Boolean).length);
+    if (!pool.length) return [];
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    return await loopPostSlides({ media_urls: [(pick.media_urls || []).filter(Boolean)[0]] });
+  } catch (e) { return []; }
+}
 async function fetchImgData(u) {
   try {
     const r = await fetch(u, { mode: 'cors', credentials: 'omit' }); if (!r.ok) return '';
@@ -4086,7 +4097,7 @@ function _runLoopHidden(p) {
   const onMsg = (ev) => {
     if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
     const m = ev.data || {};
-    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); } const rc = lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand } : null, recipe: rc, design: dz, auto: true }, location.origin); } });
+    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } } const rc = lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand } : null, recipe: rc, design: dz, auto: true }, location.origin); } });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); if (m.recipe && m.recipe.ad && m.recipe.ad.beats && m.recipe.ad.beats.length) saveLoopPlan([p.sku], (m.recipe.shape || sh), { beats: m.recipe.ad.beats, hls: m.recipe.ad.hls || [], cta: m.recipe.ad.cta || lm.cta || '' }); }
     else if (m.type === 'loops-close') cleanup();
     else if (m.type === 'loops-recorded') { toast('Reel ready on this post.', 'ok'); cleanup(); nextVideoInQueue(p.sku); }
@@ -4121,7 +4132,7 @@ function openLoopStudio(p, shapeIn, opts) {
   const onMsg = (ev) => {
     if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
     const m = ev.data || {};
-    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); } const rc = lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand } : null, recipe: rc, design: dz, auto: !!opts.auto }, location.origin); } });
+    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } } const rc = lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand } : null, recipe: rc, design: dz, auto: !!opts.auto }, location.origin); } });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); if (m.recipe && m.recipe.ad && m.recipe.ad.beats && m.recipe.ad.beats.length) saveLoopPlan([p.sku], (m.recipe.shape || sh), { beats: m.recipe.ad.beats, hls: m.recipe.ad.hls || [], cta: m.recipe.ad.cta || lm.cta || '' }); try { renderCampaign(); } catch (e) {} toast('Loop saved to this post.', 'ok'); }
     else if (m.type === 'loops-close') sheet.close();
     else if (m.type === 'loops-recorded') { toast('Reel ready on this post.', 'ok'); setTimeout(() => { sheet.close(); repaintLoopBlocks(p.sku); try { renderCampaign(); } catch (e) {} nextVideoInQueue(p.sku); }, 1200); }
