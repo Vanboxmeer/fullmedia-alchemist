@@ -2554,7 +2554,7 @@ async function blogFromForm(want) {
     toast(`Done: ✦ ${spent} credit${spent === 1 ? '' : 's'} → ${g.created} post${g.created === 1 ? '' : 's'} from your latest blog posts.${g.scenes_queued ? ' The pictures are still finishing (about a minute).' : ''}`, 'ok', 9000);
     loadProgress(true);
   } catch (e) {
-    b.stop(false); paintQuick();
+    b.stop(false); vqHoldStop(false); paintQuick();
     if (e.status === 401) return;
     if (campaign) {
       if (maybeStillMaking(e) && await postsAppeared(campaign.id, 0, 4)) { setBrandChrome(); openCampaign(campaign.id); toast(STILL_MAKING_TOAST, 'ok', 8000); loadProgress(true); return; }
@@ -2702,7 +2702,7 @@ async function createCampaignFromComposer() {
     toast(`Your transmutation worked: ✦ ${spent} credit${spent === 1 ? '' : 's'} → ${g.created} post${g.created === 1 ? '' : 's'}${g.scenes_queued ? '. The pictures are still in the crucible — reveal each post as it finishes (about a minute).' : '. Break the seals to reveal them.'}${failed ? failed + ' Those credits were returned.' : ''}`, failed ? 'info' : 'ok', 8000);
     loadProgress(true);
   } catch (e) {
-    b.stop(false);
+    b.stop(false); vqHoldStop(false);
     btn.disabled = false;
     if (e.status === 401) return;
     if (e.planStop) return err(e.message);
@@ -4025,6 +4025,7 @@ async function makeVideoPosts({ campaign, notes, count, items, plan, link, plats
     if (!skus.length && skipped.length) throw new Error(skipped[0].msg);
   } catch (e) { b.stop(false); if (skus.length) { toast(`${skus.length} video${skus.length === 1 ? '' : 's'} saved. The rest couldn’t be made: ${e.message || 'try again'}`, 'err', 9000); } else throw e; }
   S.vqNew = true;
+  if (skus.length) vqHoldStart(skus.length); /* 2026-12-05: keep the full-screen Transmuting screen up until every video is built, so nobody lands on a form they can click */
   if (skipped.length && skus.length) setTimeout(() => toast(`${skipped.length} video${skipped.length === 1 ? ' was' : 's were'} not made because the article couldn’t be read (no credit used): ${skipped.map((x) => x.title).join(', ').slice(0, 120)}. ${skipped[0].msg.replace(/^.*?credit was used\.\s*/, '')}`, 'err', 14000), 1500);
   if (kind === 'ad' && skus.length) {
     if (unreadN) setTimeout(() => toast(`${unreadN === skus.length ? 'The' : unreadN} article${unreadN === 1 ? '' : 's'} couldn’t be read in full (the site draws its pages with JavaScript or blocks readers), so ${unreadN === 1 ? 'that video is' : 'those videos are'} built from the title and your note only. Open the video and edit the lines, or paste the article text into your note and make it again.`, 'info', 14000), 2500);
@@ -4032,9 +4033,19 @@ async function makeVideoPosts({ campaign, notes, count, items, plan, link, plats
   }
   return { skus, created: skus.length, credits_used: skus.length, videoFirst: true };
 }
+let _vqHold = null, _vqHoldTimer = null, _vqHoldN = 0;
+function vqHoldStart(n) {
+  vqHoldStop(false);
+  _vqHoldN = n;
+  _vqHold = brew(n > 1 ? 'Making your videos' : 'Making your video', ['Getting the studio ready…', 'Drawing the scenes…', 'Adding the mascot and the look…', 'Recording the video…', 'Almost ready…'],
+    'About a minute for each video. Keep this tab open. Please don’t click anything until it finishes.', { give: 'Your idea', get: `0 of ${n} video${n === 1 ? '' : 's'} ready` });
+  _vqHoldTimer = setTimeout(() => vqHoldStop(false), Math.min(25, 3 + n * 3) * 60 * 1000);
+}
+function vqHoldUpdate(doneN) { if (_vqHold) _vqHold.update({ get: `${doneN} of ${_vqHoldN} video${_vqHoldN === 1 ? '' : 's'} ready` }); }
+function vqHoldStop(done) { clearTimeout(_vqHoldTimer); _vqHoldTimer = null; if (_vqHold) { try { _vqHold.stop(done !== false); } catch (e) {} _vqHold = null; } }
 function startVideoQueue(skus) {
   S.vq = (skus || []).slice();
-  if (!S.vq.length) return;
+  if (!S.vq.length) { vqHoldStop(false); return; }
   // Mark all video SKUs as finishing so cards show "Transmuting…"
   S.vq.forEach((k) => S.finishing.add(k));
   if (S.view === 'campaign') renderCampaign(); else if (S.view === 'home') renderHome();
@@ -4043,7 +4054,7 @@ function startVideoQueue(skus) {
   const go = () => {
     if (!S.vq || !S.vq.length) return;
     const p0 = (S.posts || []).find((x) => x.sku === S.vq[0]);
-    if (!p0) { if (tries++ < 30) setTimeout(go, 500); return; }
+    if (!p0) { if (tries++ < 30) setTimeout(go, 500); else vqHoldStop(false); return; }
     _runLoopHidden(p0);
   };
   setTimeout(go, 1500);
@@ -4053,8 +4064,8 @@ function nextVideoInQueue(done) {
   S.finishing.delete(done);
   repaintLoopBlocks(done);
   if (S.view === 'campaign') renderCampaign(); else if (S.view === 'home') renderHome();
-  const q = S.vq || []; const i = q.indexOf(done); if (i < 0) return;
-  S.vq = q.slice(i + 1); const nx = S.vq[0]; if (!nx) { toast('All your videos are ready. Open each post to play or download.', 'ok', 7000); return; }
+  const q = S.vq || []; const i = q.indexOf(done); if (i < 0) { if (!q.length) vqHoldStop(true); return; }
+  S.vq = q.slice(i + 1); vqHoldUpdate(_vqHoldN - S.vq.length); const nx = S.vq[0]; if (!nx) { vqHoldStop(true); toast('All your videos are ready. Open each post to play or download.', 'ok', 7000); return; }
   const np = (S.posts || []).find((x) => x.sku === nx); if (np) setTimeout(() => _runLoopHidden(np), 1600);
 }
 /* Hidden iframe loop generation — runs the loop studio off-screen so the user
@@ -5039,7 +5050,7 @@ async function runMorePosts(c, { notes, count, fmt = 'mixed', items = null, cost
       loadProgress(true);
       return true;
     } catch (e) {
-      b.stop(false);
+      b.stop(false); vqHoldStop(false);
       if (e.status === 401) return false;
       if (maybeStillMaking(e) && await postsAppeared(c.id, before, 4)) { setBrandChrome(); renderCampaign(); toast(STILL_MAKING_TOAST, 'ok', 8000); loadProgress(true); return true; }
       if (e.body && e.body.error_code === 'no_destination_link') { toast('This campaign needs a link first.', 'err'); openEditCampaign(c, true); return false; }
