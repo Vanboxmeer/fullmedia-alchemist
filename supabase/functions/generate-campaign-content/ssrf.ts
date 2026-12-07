@@ -59,6 +59,7 @@ async function hostIsSafe(hostname: string): Promise<boolean> {
 export async function safeFetchRaw(rawUrl: string, maxBytes = MAX_BYTES): Promise<{ raw: string; url: string; ctype: string } | null> {
   let url: URL;
   try { url = new URL(rawUrl); } catch { return null; }
+  let retried = false; /* 2026-12-06: a busy site (429/503) gets one more try after a short wait */
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
     if (url.username || url.password) return null;
@@ -85,6 +86,7 @@ export async function safeFetchRaw(rawUrl: string, maxBytes = MAX_BYTES): Promis
       try { url = new URL(loc, url); } catch { return null; }
       continue;
     }
+    if ((res.status === 429 || res.status === 503) && !retried) { retried = true; clearTimeout(timer); try { await res.body?.cancel(); } catch { /* ignore */ } await new Promise((r) => setTimeout(r, 900)); hop--; continue; }
     if (!res.ok) { if ([401, 403, 429, 503].includes(res.status)) refusedHosts.add(url.hostname.replace(/^www\./, '')); clearTimeout(timer); try { await res.body?.cancel(); } catch { /* ignore */ } return null; }
     const ctype = (res.headers.get('content-type') || '').toLowerCase();
     if (ctype && !/text\/|xml|html/.test(ctype)) { clearTimeout(timer); try { await res.body?.cancel(); } catch { /* ignore */ } return null; }

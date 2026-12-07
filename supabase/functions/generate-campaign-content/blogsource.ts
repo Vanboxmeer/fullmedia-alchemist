@@ -6,6 +6,7 @@
 //   - links typed into the request: one post per link
 //   - "recent / latest blog posts" with no links: the newest N posts, N = number of posts asked for
 // Every fetch goes through ssrf.ts (public addresses only, redirects re-checked, size/time caps).
+import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { safeFetchRaw, htmlToText, refusedHosts } from './ssrf.ts';
 
 export type Brief = { brief: string; link: string | null; date: string | null; sendTo: boolean; use: string; pageText?: string; pageTitle?: string };
@@ -48,6 +49,29 @@ function abs(href: string, base: string): URL | null {
 const sameSite = (a: URL, b: URL) => a.hostname.replace(/^www\./, '') === b.hostname.replace(/^www\./, '');
 
 type Cand = { url: string; title: string; date: string | null; desc: string; lm?: boolean };
+
+// 2026-12-04: SpinQuest renders its blog in the browser, so the page the server fetches has no article text and no
+// publish date (so "no blog found"). Its posts live in our own blog_posts table: read them from there, newest first.
+const OWN_BLOGS: Record<string, string> = { 'spinquest.app': 'https://www.spinquest.app/blog/' };
+const ownPages = new Map<string, { url: string; title: string; date: string | null; desc: string; text: string }>();
+async function ownBlogCands(seed: string): Promise<Cand[]> {
+  let host = ''; try { host = new URL(seed).hostname.toLowerCase().replace(/^www\./, ''); } catch { return []; }
+  const base = OWN_BLOGS[host]; if (!base) return [];
+  try {
+    const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const { data } = await sb.from('blog_posts').select('slug,title,excerpt,content,published_at,created_at').eq('status', 'published').order('published_at', { ascending: false, nullsFirst: false }).limit(30);
+    const out: Cand[] = [];
+    for (const r of (data || []) as any[]) {
+      if (!r.slug || !r.title) continue;
+      const url = base + r.slug, date = isoDate(r.published_at || r.created_at), desc = clip(String(r.excerpt || ''), 400);
+      const text = htmlToText(String(r.content || '')).replace(/\n+/g, '\n').slice(0, TEXT_CAP);
+      ownPages.set(url, { url, title: clip(r.title, 200), date, desc, text: text || desc });
+      out.push({ url, title: clip(r.title, 200), date, desc });
+    }
+    out.sort((a, b) => (a.date && b.date ? (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) : 0));
+    return out;
+  } catch { return []; }
+}
 
 function parseFeed(xml: string, base: string): Cand[] {
   const out: Cand[] = [];
@@ -113,12 +137,14 @@ async function pool<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R>): 
 }
 
 async function fetchPage(url: string, deadline: number): Promise<Page | null> {
+  const own = ownPages.get(url); if (own) return own;
   if (Date.now() > deadline) return null;
   const r = await safeFetchRaw(url, 900_000); if (!r) return null;
   const p = readPage(r.raw, r.url); return p.text.length >= 80 || p.desc ? p : null;
 }
 
 async function discover(seeds: string[], deadline: number): Promise<Cand[]> {
+  for (const s of seeds) { const own = await ownBlogCands(s); if (own.length) return own; }
   const indexes: URL[] = [];
   const add = (u: URL | null) => { if (u && !indexes.some((x) => x.toString() === u.toString())) indexes.push(u); };
   for (const s of seeds) {
