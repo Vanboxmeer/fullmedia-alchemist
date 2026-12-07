@@ -2300,6 +2300,7 @@ function campCardHtml(c) {
   /* first image of each post; if fewer than 3 posts have one, fill from the extra slides of those posts */
   let thumbs = posts.map((p) => (p.media_urls || [])[0]).filter(Boolean);
   if (thumbs.length < 3) posts.forEach((p) => (p.media_urls || []).slice(1).forEach((u) => { if (u && thumbs.length < 3 && !thumbs.includes(u)) thumbs.push(u); }));
+  if (thumbs.length < 3) posts.forEach((p) => { if (!(p.media_urls || []).filter(Boolean).length && thumbs.length < 3) { const q = posterGet(p.sku); if (q) thumbs.push(q); } });
   thumbs = thumbs.slice(0, 3);
   const approved = posts.filter((p) => String(p.approval_status || '').toLowerCase() === 'approved').length;
   const due = posts.filter(isDueSoon).length;
@@ -3114,6 +3115,8 @@ async function refreshFinishing(posts) {
   if (S.finishing.size) watchFinishing();
 }
 
+function posterGet(sku) { try { return localStorage.getItem('fa-poster:' + sku) || ''; } catch (e) { return ''; } }
+function posterSet(sku, d) { if (!sku || !d || d.indexOf('data:image') !== 0) return; try { localStorage.setItem('fa-poster:' + sku, d); } catch (e) { try { Object.keys(localStorage).filter((k) => k.indexOf('fa-poster:') === 0).slice(0, 10).forEach((k) => localStorage.removeItem(k)); localStorage.setItem('fa-poster:' + sku, d); } catch (e2) {} } try { renderCampaign(); } catch (e3) {} }
 function postCardHtml(p, i) {
   const [st, cls] = stageOf(p);
   const media = (p.media_urls || []).filter(Boolean);
@@ -3928,10 +3931,15 @@ async function paintLoopBlock(root, p) {
   const lm = loopOf(p) || {}, shp = LOOP_SHAPES[lm.shape] || 'Wide 16:9', v = await loopVideoFor(p.sku), lab = lm.kind === 'ad' ? 'Short video' : 'Reel';
   if (v && v.blob) {
     const url = URL.createObjectURL(v.blob);
-    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">${(v.size / 1048576).toFixed(1)} MB · made on your device</span></div><video controls loop playsinline preload="metadata" src="${url}" style="width:100%;max-height:380px;border-radius:12px;background:#000"></video><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><a class="btn btn-gold btn-sm" download="${esc(v.name || 'reel.mp4')}" href="${url}">Download video</a><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Edit the ${lm.kind === 'ad' ? 'video' : 'reel'}</button><button type="button" class="btn btn-ghost btn-sm" data-lo="redo">Make it again</button></div>`;
+    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">${(v.size / 1048576).toFixed(1)} MB · made on your device</span></div><video controls loop playsinline preload="metadata"${posterGet(p.sku) ? ` poster="${posterGet(p.sku)}"` : ''} src="${url}" style="width:100%;max-height:380px;border-radius:12px;background:#000"></video><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><a class="btn btn-gold btn-sm" download="${esc(v.name || 'reel.mp4')}" href="${url}">Download video</a><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Edit the ${lm.kind === 'ad' ? 'video' : 'reel'}</button><button type="button" class="btn btn-ghost btn-sm" data-lo="redo">Make it again</button></div>`;
   } else {
     blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">not made yet</span></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-gold btn-sm" data-lo="make">Make the ${lm.kind === 'ad' ? 'video' : 'reel'} (${lm.kind === 'ad' && lm.beats ? adDuration(lm.beats.length) : 15} s)</button><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Customize first</button></div>`;
   }
+  if (v && v.blob && !posterGet(p.sku)) { /* older videos: grab a frame once so the tile has a thumbnail */
+    try { const vv = document.createElement('video'); vv.muted = true; vv.playsInline = true; vv.preload = 'auto'; vv.src = URL.createObjectURL(v.blob);
+      vv.onloadedmetadata = () => { try { vv.currentTime = Math.min(2, (vv.duration || 4) * 0.4); } catch (e) {} };
+      vv.onseeked = () => { try { const k = Math.min(1, 520 / Math.max(vv.videoWidth, vv.videoHeight)), c = document.createElement('canvas'); c.width = Math.round(vv.videoWidth * k); c.height = Math.round(vv.videoHeight * k); c.getContext('2d').drawImage(vv, 0, 0, c.width, c.height); posterSet(p.sku, c.toDataURL('image/jpeg', 0.82)); } catch (e) {} URL.revokeObjectURL(vv.src); };
+    } catch (e) {} }
   blk.querySelectorAll('[data-lo]').forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openLoopStudio(p, null, { auto: b.dataset.lo === 'make' || b.dataset.lo === 'redo' }); });
 }
 function repaintLoopBlocks(sku) { $$('.loopblk').forEach((b) => { if (b.dataset.sku === sku) { const p = (S.posts || []).find((x) => x.sku === sku) || { sku }; paintLoopBlock(b.parentNode, p); } }); }
@@ -4100,7 +4108,7 @@ function _runLoopHidden(p) {
     if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } } const rc = lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand } : null, recipe: rc, design: dz, auto: true }, location.origin); } });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); if (m.recipe && m.recipe.ad && m.recipe.ad.beats && m.recipe.ad.beats.length) saveLoopPlan([p.sku], (m.recipe.shape || sh), { beats: m.recipe.ad.beats, hls: m.recipe.ad.hls || [], cta: m.recipe.ad.cta || lm.cta || '' }); }
     else if (m.type === 'loops-close') cleanup();
-    else if (m.type === 'loops-recorded') { toast('Reel ready on this post.', 'ok'); cleanup(); nextVideoInQueue(p.sku); }
+    else if (m.type === 'loops-recorded') { posterSet(p.sku, m.poster); toast('Reel ready on this post.', 'ok'); cleanup(); nextVideoInQueue(p.sku); }
   };
   window.addEventListener('message', onMsg);
   // Safety timeout: clean up if nothing happens in 5 minutes
@@ -4135,7 +4143,7 @@ function openLoopStudio(p, shapeIn, opts) {
     if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } } const rc = lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand } : null, recipe: rc, design: dz, auto: !!opts.auto }, location.origin); } });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); if (m.recipe && m.recipe.ad && m.recipe.ad.beats && m.recipe.ad.beats.length) saveLoopPlan([p.sku], (m.recipe.shape || sh), { beats: m.recipe.ad.beats, hls: m.recipe.ad.hls || [], cta: m.recipe.ad.cta || lm.cta || '' }); try { renderCampaign(); } catch (e) {} toast('Loop saved to this post.', 'ok'); }
     else if (m.type === 'loops-close') sheet.close();
-    else if (m.type === 'loops-recorded') { toast('Reel ready on this post.', 'ok'); setTimeout(() => { sheet.close(); repaintLoopBlocks(p.sku); try { renderCampaign(); } catch (e) {} nextVideoInQueue(p.sku); }, 1200); }
+    else if (m.type === 'loops-recorded') { posterSet(p.sku, m.poster); toast('Reel ready on this post.', 'ok'); setTimeout(() => { sheet.close(); repaintLoopBlocks(p.sku); try { renderCampaign(); } catch (e) {} nextVideoInQueue(p.sku); }, 1200); }
   };
   window.addEventListener('message', onMsg);
   const sheet = openSheet({ title: (lm.kind === 'ad' ? 'Short ad · ' : 'Ambient loop · ') + LOOP_SHAPES[sh], body: '<iframe title="Ambient loop studio" allow="autoplay" src="/loops/?embed=1&shape=' + sh + '" style="width:100%;height:100%;border:0;display:block;background:#0f130c"></iframe>', onClose: () => window.removeEventListener('message', onMsg) });

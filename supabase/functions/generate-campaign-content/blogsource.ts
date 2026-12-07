@@ -54,12 +54,44 @@ type Cand = { url: string; title: string; date: string | null; desc: string; lm?
 // publish date (so "no blog found"). Its posts live in our own blog_posts table: read them from there, newest first.
 const OWN_BLOGS: Record<string, string> = { 'spinquest.app': 'https://www.spinquest.app/blog/' };
 const ownPages = new Map<string, { url: string; title: string; date: string | null; desc: string; text: string }>();
+// 2026-12-07: Reading Race draws its blog in the browser and Everything Nightlife sits behind a Vercel bot check, so a plain
+// page read sees no posts. Both keep their posts in their own Supabase projects (public read of published rows, the same
+// way their sites read them), so read them from there. The keys below are the sites' public browser keys.
+type Remote = { api: string; key: string; table: string; sel: string; filter: string; base: string; body: string };
+const OWN_REMOTE: Record<string, Remote> = {
+  'readingrace.com': { api: 'https://earcgzomtchrrswbxagx.supabase.co', key: 'sb_publishable_4iNptBfhcwT9oaVFgN53sw_YA4-FX-J', table: 'blog_posts', sel: 'slug,title,excerpt,body_markdown,published_at,created_at', filter: 'status=eq.published', base: 'https://www.readingrace.com/blog/', body: 'body_markdown' },
+  'everythingnightlife.com': { api: 'https://gceijwmuqlftmeqvnlqj.supabase.co', key: 'sb_publishable_1chwY4fUw5SJpod4mqPjGQ_b67A1kR6', table: 'guides', sel: 'slug,title,excerpt,body_md,published_at,created_at', filter: 'kind=eq.post&status=eq.published', base: 'https://everythingnightlife.com/blog/', body: 'body_md' },
+};
+const mdText = (m: string) => String(m || '').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/^#{1,6}\s*/gm, '').replace(/[*_`>|]/g, '').replace(/\n{2,}/g, '\n').trim().slice(0, TEXT_CAP);
+async function remoteBlogCands(r: Remote): Promise<Cand[]> {
+  try {
+    const url = `${r.api}/rest/v1/${r.table}?select=${r.sel}&${r.filter}&order=published_at.desc.nullslast&limit=30`;
+    const res = await fetch(url, { headers: { apikey: r.key, Authorization: `Bearer ${r.key}` }, signal: AbortSignal.timeout(8000) });
+    if (!res.ok) { ownDebug.err = 'remote ' + res.status; return []; }
+    const data = await res.json() as any[];
+    const out: Cand[] = [];
+    for (const row of data || []) {
+      if (!row.slug || !row.title) continue;
+      const u = r.base + row.slug, date = isoDate(row.published_at || row.created_at), desc = clip(String(row.excerpt || ''), 400);
+      ownPages.set(u, { url: u, title: clip(row.title, 200), date, desc, text: mdText(row[r.body]) || desc });
+      out.push({ url: u, title: clip(row.title, 200), date, desc });
+    }
+    ownDebug.n = out.length;
+    out.sort((a, b) => (a.date && b.date ? (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) : 0));
+    return out;
+  } catch (e) { ownDebug.err = String((e as any)?.message || e).slice(0, 200); return []; }
+}
+let ownClient: any = null;
+export function setOwnClient(c: any) { ownClient = c; }
+export const ownDebug = { err: '', n: 0, host: '' };
 async function ownBlogCands(seed: string): Promise<Cand[]> {
   let host = ''; try { host = new URL(seed).hostname.toLowerCase().replace(/^www\./, ''); } catch { return []; }
+  if (OWN_REMOTE[host]) { ownDebug.host = host; return await remoteBlogCands(OWN_REMOTE[host]); }
   const base = OWN_BLOGS[host]; if (!base) return [];
   try {
-    const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-    const { data } = await sb.from('blog_posts').select('slug,title,excerpt,content,published_at,created_at').eq('status', 'published').order('published_at', { ascending: false, nullsFirst: false }).limit(30);
+    const sb = ownClient || createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    ownDebug.host = host;
+    const { data, error } = await sb.from('blog_posts').select('slug,title,excerpt,content,published_at,created_at').eq('status', 'published').order('published_at', { ascending: false, nullsFirst: false }).limit(30);
     const out: Cand[] = [];
     for (const r of (data || []) as any[]) {
       if (!r.slug || !r.title) continue;
@@ -68,9 +100,11 @@ async function ownBlogCands(seed: string): Promise<Cand[]> {
       ownPages.set(url, { url, title: clip(r.title, 200), date, desc, text: text || desc });
       out.push({ url, title: clip(r.title, 200), date, desc });
     }
+    if (error) ownDebug.err = String(error.message || error).slice(0, 200);
+    ownDebug.n = out.length;
     out.sort((a, b) => (a.date && b.date ? (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) : 0));
     return out;
-  } catch { return []; }
+  } catch (e) { ownDebug.err = String((e as any)?.message || e).slice(0, 200); return []; }
 }
 
 function parseFeed(xml: string, base: string): Cand[] {
