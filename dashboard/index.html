@@ -481,8 +481,12 @@ details.adv[open] summary::before{content:"−"}
 .media .dots i.on{background:#fff;width:18px;border-radius:4px}
 .media .count{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;font-weight:600;border-radius:99px;padding:3px 9px}
 .media .noimg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:var(--muted);font-size:14px}
-.post-body{padding:16px;display:grid;gap:10px;flex:1}
-.post-top{display:flex;align-items:center;gap:8px}
+.post-body{padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;flex:1;min-width:0;overflow-wrap:anywhere}
+.post-body>*{min-width:0}
+.post-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+/* 2026-12-08: long status pills ("Partly posted · still to post: …") made cards wider than a phone. Let them wrap. */
+.post-top .card-badge{flex-shrink:1;min-width:0;white-space:normal;line-height:1.3}
+.post-top .card-badge::before{flex-shrink:0}
 .post-date{font-size:12.5px;color:var(--muted);flex:1}
 .post-idea{font-family:var(--display);font-size:17px;line-height:1.25}
 .caption{font-size:14.5px;color:var(--ink-2);white-space:pre-wrap;overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
@@ -547,7 +551,13 @@ details.adv[open] summary::before{content:"−"}
 .ie-live .ie-card-qr{position:absolute;bottom:8%;width:14%;aspect-ratio:1;background:#fff;border-radius:6px;display:grid;place-items:center;font-size:8px;color:#000;font-weight:700}
 .ie-live .ie-card-qr.left{left:7%}.ie-live .ie-card-qr.right{right:7%}
 .ie-tag{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;font-weight:600;border-radius:99px;padding:4px 10px;z-index:1}
-.ie-form{display:grid;gap:12px;max-height:75vh;overflow-y:auto;padding-right:4px}
+.ie-form{display:grid;gap:12px;padding-right:4px;padding-bottom:28px}
+.sheet.wide .sheet-body{min-height:0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-padding-bottom:40px}
+.sheet{max-height:100vh;max-height:100dvh}
+.sheet.wide .sheet-foot{padding:10px 22px;gap:8px}
+.sheet.wide .sheet-foot .btn{padding-top:8px;padding-bottom:8px}
+.ie-preview-wrap{align-self:start;max-height:calc(100dvh - 190px);overflow:hidden}
+.ie-pic img{max-height:calc(100dvh - 190px);object-fit:contain;margin:0 auto}
 .ie-sec{border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .ie-sec summary{cursor:pointer;font-weight:600}
 .ie-sec[open]>summary{margin-bottom:10px}
@@ -2427,7 +2437,9 @@ function wireFmtField(field, get, set) {
 /* ── Quick blog posts (2026-11-24): a card at the top of the New campaign form.
    Pick 1 to 4, press the button. Looking at the blog is free; only posts from the last 60 days count. */
 const QUICK_FMT = 'carousel3', QUICK_MAX = 4;
-function quickKind() { try { return localStorage.getItem('fa-quick-kind:' + S.brand) === 'loop' ? 'loop' : 'pictures'; } catch (e) { return 'pictures'; } }
+/* 2026-12-07: Image or carousel is always the starting choice; video is picked on purpose and never remembered (an old saved choice is cleared) */
+function quickKind() { try { localStorage.removeItem('fa-quick-kind:' + S.brand); } catch (e) {} return S._qkind === 'loop' ? 'loop' : 'pictures'; }
+function quickVidCost(n) { return slidesOf(n, 'carousel2') * MODEL_MULT[curModel()] + (picturesOn() ? SCENE_CREDITS * slidesOf(n, 'carousel2') : 0) + n; }
 function quickShape() { try { const v = localStorage.getItem('fa-quick-shape:' + S.brand); return LOOP_SHAPES[v] ? v : 'portrait'; } catch (e) { return 'portrait'; } }
 function quickSet(k, v) { try { localStorage.setItem(k + ':' + S.brand, v); } catch (e) {} }
 function quickDaysText(n) { return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'; }
@@ -2443,10 +2455,10 @@ function paintQuick() {
     body.innerHTML = `<div class="field" style="margin-bottom:10px"><div class="seg" id="qKind" role="group" aria-label="Post type"><button type="button" data-k="pictures" aria-pressed="${kind === 'pictures'}">Image or carousel</button><button type="button" data-k="loop" aria-pressed="${kind === 'loop'}">Short video</button></div>
       <div class="seg" id="qShape" role="group" aria-label="Video shape" style="margin-top:8px;display:${kind === 'loop' ? 'inline-flex' : 'none'}">${Object.keys(LOOP_SHAPES).map((k) => `<button type="button" data-s="${k}" aria-pressed="${shp === k}">${LOOP_SHAPES[k]}</button>`).join('')}</div></div>
       <div class="qc-act"><div class="stepper" id="qStep"><button type="button" id="qMinus" aria-label="Fewer posts">−</button><output id="qN">${n}</output><button type="button" id="qPlus" aria-label="More posts">+</button></div>
-      <button type="button" class="btn btn-gold btn-lg" id="qGo">${icons.spark} Make ${n} post${n === 1 ? '' : 's'}</button></div>
-      <p class="hint" style="margin-top:8px">${kind === 'loop' ? `Looks at your blog when you press it, then makes one short video (${LOOP_SHAPES[shp]}) for each of your newest posts: a script from the article, its own picture moving behind the words, your logo and colours, and the link in the caption. Drawn on your device. ✦ ${n} credit${n === 1 ? '' : 's'}. Nothing to type.` : `Looks at your blog when you press it, then makes one 3-image post for each of your newest posts (last 60 days only). ✦ ${costOf(n, QUICK_FMT)} credits. Nothing to type.`}</p>
+      <button type="button" class="btn btn-gold btn-lg" id="qGo">${icons.spark} Make ${n} ${kind === 'loop' ? 'video' : 'post'}${n === 1 ? '' : 's'}</button></div>
+      <p class="hint" style="margin-top:8px">${kind === 'loop' ? `Looks at your blog when you press it, then makes one short video (${LOOP_SHAPES[shp]}) for each of your newest posts: a script from the article, two new pictures drawn just for it, your logo and colours, and the link in the caption. ✦ ${quickVidCost(n)} credits. Nothing to type.` : `Looks at your blog when you press it, then makes one 3-image post for each of your newest posts (last 60 days only). ✦ ${costOf(n, QUICK_FMT)} credits. Nothing to type.`}</p>
       <div id="qNone"></div>`;
-    $$('#qKind [data-k]').forEach((b) => b.onclick = () => { quickSet('fa-quick-kind', b.dataset.k); draw(); });
+    $$('#qKind [data-k]').forEach((b) => b.onclick = () => { S._qkind = b.dataset.k === 'loop' ? 'loop' : 'pictures'; draw(); });
     $$('#qShape [data-s]').forEach((b) => b.onclick = () => { quickSet('fa-quick-shape', b.dataset.s); draw(); });
     $('#qMinus').onclick = () => { if (n > 1) { n--; quickSaveN(n); draw(); } };
     $('#qPlus').onclick = () => { if (n < QUICK_MAX) { n++; quickSaveN(n); draw(); } };
@@ -2464,11 +2476,17 @@ async function quickLook() {
   return d;
 }
 /* No recent posts: ask for the blog address. */
+function quickNoneWhy(d, days) {
+  const posts = (d && d.posts) || [], seed = ((d && d.dbg && d.dbg.seeds) || [])[0] || '';
+  let host = ''; try { host = new URL(seed).hostname.replace(/^www\./, ''); } catch {}
+  if (posts.length) { const n = Math.min(...posts.map((p) => p.days || 0)); return `I can read your blog, but the newest post is ${n} days old. I only use posts from the last ${days} days.`; }
+  return host ? `I couldn’t find a blog on ${esc(host)}. If it has one, paste its address.` : `I couldn’t find blog posts from the last ${days} days.`;
+}
 function paintQuickNone(d) {
   const box = $('#qNone'); if (!box) return;
   const days = (d && d.fresh_days) || 60, unknown = d && d.configured === false;
   if (d && d.blocked) { box.innerHTML = '<div class="notice" style="margin-top:12px"><p class="small" style="margin:0">Your website is blocking automatic readers, so I can’t see your blog. In your site’s firewall or bot protection, allow requests whose User-Agent contains <b>FullmediaAlchemist-LinkReader</b>, then press the button again.</p></div>'; return; }
-  box.innerHTML = `<div class="notice" style="margin-top:12px"><p class="small" style="margin:0 0 10px">${unknown ? 'I don’t know where this brand’s blog is yet.' : `I couldn’t find blog posts from the last ${days} days.`} Paste your blog’s address, save it, and press the button again.</p>
+  box.innerHTML = `<div class="notice" style="margin-top:12px"><p class="small" style="margin:0 0 10px">${unknown ? 'I don’t know where this brand’s blog is yet.' : quickNoneWhy(d, days)} Paste your blog’s address, save it, and press the button again.</p>
     <div class="qc-act"><input class="input" id="qUrl" style="flex:1;min-width:200px" maxlength="300" placeholder="https://yourbrand.com/blog" aria-label="Your blog address"><button type="button" class="btn btn-ghost" id="qSave">Save</button></div>
     <div id="qMsg2" class="small" style="margin-top:8px"></div></div>`;
   $('#qSave').onclick = async () => {
@@ -2493,9 +2511,11 @@ async function blogFromForm(want) {
   S.blogFresh = fresh;
   const count = Math.max(1, Math.min(want || 1, fresh.length, QUICK_MAX));
   const qLoop = quickKind() === 'loop';
-  const fmt = qLoop ? 'single' : QUICK_FMT;
+  /* 2026-12-08: a quick video gets its OWN new pictures (2 per video, drawn for this post, no words on them) plus a
+     script. It never borrows an older post's picture or card. */
+  const fmt = qLoop ? 'carousel2' : QUICK_FMT;
   const fail = (t) => { paintQuick(); err(t); };
-  const cost = qLoop ? count : costOf(count, fmt);
+  const cost = qLoop ? quickVidCost(count) : costOf(count, fmt);
   { const sm0 = shortText(cost); if (sm0) return fail(sm0); }
   const start = $('#compStart').value || todayYmd();
   const end = $('#compEnd').value || addDaysYmd(start, Math.max(14, count * 3));
@@ -2525,29 +2545,26 @@ async function blogFromForm(want) {
     } });
     campaign = c.campaign;
     if (brandPlatformNames()) await termsRpc('cc_campaign_set_platforms', { p_campaign: campaign.id, p_platforms: plats }).catch(() => {});
-    if (qLoop) {
-      b.stop(true); S.out = 'ad'; S.loopShape = quickShape();
-      const picks = fresh.slice(0, count);
-      const vr = await makeVideoPosts({ campaign, notes: '', count, items: picks.map((x) => ({ brief: x.title, link: x.url })), plan: null, link: picks[0].url, plats });
-      sealPosts(vr.skus);
-      applyOutput(vr.skus);
-      await loadBrand(S.brand); setBrandChrome();
-      openCampaign(campaign.id);
-      toast(`Done: ✦ ${vr.credits_used} credit${vr.credits_used === 1 ? '' : 's'} → ${vr.created} video${vr.created === 1 ? '' : 's'} from your latest blog posts. Keep this tab open while they are drawn.`, 'ok', 9000);
-      loadProgress(true);
-      return;
-    }
     const toneInstr = [toneInstruction(compTone), captionLengthInstruction(compCapLen)].filter(Boolean);
     const g = await genApi('generate-campaign-content', { body: {
       brand: S.brand, campaignId: campaign.id, count, slidesPerPost: slidesParam(fmt), model: curModel(),
       quickBlog: true, userRequest: 'Make one post from each of our latest blog posts.', feedKind: 'brief', today: todayYmd(),
+      ...(qLoop ? { picturesShare: 100 } : {}),
       research: false, includeQr: !!($('#compQr') ? $('#compQr').checked : qrDefault()), artStyle: $('#compArt') ? $('#compArt').value : '',
       ...(compTone ? { tone: compTone } : {}), ...(compCapLen ? { captionLength: compCapLen } : {}),
       ...(toneInstr.length ? { instructions: toneInstr } : {}),
     } });
     b.stop(true);
     sealPosts(g.skus);
-    if (qLoop) { S.out = 'loop'; S.loopShape = quickShape(); }
+    if (qLoop) {
+      await loadBrand(S.brand); setBrandChrome();
+      await scriptQuickVideos(g.skus, quickShape(), fresh.slice(0, count));
+      if (g.scenes_queued) markFinishing(g.skus);
+      openCampaign(campaign.id);
+      vqHoldStart(g.skus.length); startVideoQueue(g.skus);
+      loadProgress(true);
+      return;
+    }
     applyOutput(g.skus);
     if (g.scenes_queued) markFinishing(g.skus);
     await loadBrand(S.brand); setBrandChrome();
@@ -3124,7 +3141,7 @@ function postCardHtml(p, i) {
   const approved = String(p.approval_status || '').toLowerCase() === 'approved';
   const fin = isFinishing(p);
   const seal = !fin && isSealed(p);
-  const vidOnly = !media.length && !!loopOf(p); /* 2026-12-05: a video post has no picture, so no empty picture box above it */
+  const vidOnly = !!loopOf(p) && (!media.length || !!loopOf(p).own); /* 2026-12-08: a quick video post shows its video, not its picture cards */ /* 2026-12-05: a video post has no picture, so no empty picture box above it */
   return `<article class="card post${isDueSoon(p) ? ' is-due' : ''}${fin ? ' finishing' : ''}${seal ? ' sealed' : ''}" data-sku="${esc(p.sku)}" style="animation-delay:${Math.min(i, 8) * 60}ms"${fin ? ' aria-busy="true"' : ''}>
     ${seal && !media.length ? sealVeilHtml(p, i) : ''}
     ${vidOnly && !fin ? '' : `<div class="media${vidOnly ? ' vid' : ''}" data-idx="0">
@@ -3980,11 +3997,18 @@ async function adImgSave(sku, dataUrl) {
 }
 /* 2026-12-05: when the article has no picture, borrow one of this brand's own post pictures so the video is on brand and different each time. */
 async function brandArtSlides(p) {
+  /* 2026-12-08: only THIS post's own drawn pictures (scene_N.jpg: the picture with no words, logo or QR code). Never an
+     older post's picture or card. A new post's pictures can still be drawing, so wait for them (up to about 3 minutes).
+     No picture at all: the video uses the brand's colours and motion instead. */
+  const base = `${SUPABASE_URL}/storage/v1/object/public/wheel-assets/content-calendar/${encodeURIComponent(p.sku)}/`;
+  const want = 2, urls = [1, 2, 3, 4].map((k) => `${base}scene_${k}.jpg`); /* any slide can carry the picture */
+  const until = Date.now() + ((loopOf(p) || {}).own ? 180000 : 0);
   try {
-    const pool = (S.posts || []).filter((x) => x.sku !== p.sku && !loopOf(x) && (x.media_urls || []).filter(Boolean).length);
-    if (!pool.length) return [];
-    const pick = pool[Math.floor(Math.random() * pool.length)];
-    return await loopPostSlides({ media_urls: [(pick.media_urls || []).filter(Boolean)[0]] });
+    for (;;) {
+      const got = await loopPostSlides({ media_urls: urls.map((u) => u + '?t=' + Date.now()) });
+      if (got.length >= want || (got.length && Date.now() > until - 120000) || Date.now() > until) return got.slice(0, 3);
+      await new Promise((r) => setTimeout(r, 8000));
+    }
   } catch (e) { return []; }
 }
 async function fetchImgData(u) {
@@ -3999,6 +4023,23 @@ function adDuration(n) { return Math.max(12, Math.min(40, Math.round(n * 3.4 + 3
 function shortUrl(u) { try { const x = new URL(u); const t = x.host.replace(/^www\./, '') + (x.pathname === '/' ? '' : x.pathname.replace(/\/$/, '')); if (t.length <= 50) return t; const cut = t.lastIndexOf('-', 48); return (cut > 30 ? t.slice(0, cut) : t.slice(0, 48)) + '…'; } catch (e) { return ''; } }
 function aiStyleOf() { const v = (S.vopt && S.vopt.style) || ''; return /^(anime|cartoon|lofi|storybook|neon|cinematic)$/.test(v) ? v : 'auto'; }
 function fixedSceneOf() { const o = S.vopt || {}; if (o.scene) return o.scene; if (o.style === 'pixel' || o.style === 'synth') return o.style; return ''; }
+/* 2026-12-08: the script for a quick blog video: written from the article (1 credit each, returned if it fails), or,
+   if that can't be done, from the post's own caption. The pictures are the ones just drawn for this post. */
+async function scriptQuickVideos(skus, shape, picks) {
+  const prev = [];
+  for (let i = 0; i < skus.length; i++) {
+    const p = (S.posts || []).find((x) => x.sku === skus[i]) || { sku: skus[i] };
+    const url = p.content_link || (picks[i] && picks[i].url) || '';
+    let beats = [], hls = [], cta = 'Read more';
+    try {
+      const d = await api('alchemist-ad-brief', { body: { action: 'brief', brand: S.brand, title: String(p.post_idea || (picks[i] && picks[i].title) || '').slice(0, 120), url, note: String(p.post_copy || '').slice(0, 1400), index: i + 1, total: skus.length, previous: prev, scenes: [], kind: 'ad', style: aiStyleOf() } });
+      beats = [d.hook].concat((d.lines || []).map((l) => l.t)).filter(Boolean); hls = [''].concat((d.lines || []).map((l) => l.hl || ''));
+      if (d.cta) cta = d.cta; prev.push(String(d.hook || '').slice(0, 70));
+    } catch (e) { if (e && e.status === 401) return; }
+    if (beats.length < 2) { beats = [String(p.post_idea || '').split(/\s*[:|—–]\s*/)[0]].concat(adBeats(p.post_copy)).filter(Boolean).slice(0, 5); hls = []; }
+    saveLoopPlan([skus[i]], shape, { kind: 'ad', beats, hls, hasImg: false, url: '', cta, scene: '', spec: null, genre: '', len: 0, own: true });
+  }
+}
 async function makeVideoPosts({ campaign, notes, count, items, plan, link, plats }) {
   const kind = outMode() === 'loop' ? 'loop' : 'ad', shape = S.loopShape || (kind === 'loop' ? 'wide' : 'portrait');
   let briefs = [];

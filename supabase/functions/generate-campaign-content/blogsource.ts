@@ -57,10 +57,12 @@ const ownPages = new Map<string, { url: string; title: string; date: string | nu
 // 2026-12-07: Reading Race draws its blog in the browser and Everything Nightlife sits behind a Vercel bot check, so a plain
 // page read sees no posts. Both keep their posts in their own Supabase projects (public read of published rows, the same
 // way their sites read them), so read them from there. The keys below are the sites' public browser keys.
-type Remote = { api: string; key: string; table: string; sel: string; filter: string; base: string; body: string };
+type Remote = { api: string; key: string; table: string; sel: string; filter: string; base: string; body: string; html?: boolean };
 const OWN_REMOTE: Record<string, Remote> = {
   'readingrace.com': { api: 'https://earcgzomtchrrswbxagx.supabase.co', key: 'sb_publishable_4iNptBfhcwT9oaVFgN53sw_YA4-FX-J', table: 'blog_posts', sel: 'slug,title,excerpt,body_markdown,published_at,created_at', filter: 'status=eq.published', base: 'https://www.readingrace.com/blog/', body: 'body_markdown' },
   'everythingnightlife.com': { api: 'https://gceijwmuqlftmeqvnlqj.supabase.co', key: 'sb_publishable_1chwY4fUw5SJpod4mqPjGQ_b67A1kR6', table: 'guides', sel: 'slug,title,excerpt,body_md,published_at,created_at', filter: 'kind=eq.post&status=eq.published', base: 'https://everythingnightlife.com/blog/', body: 'body_md' },
+  // 2026-12-08: Vaporsmooth also draws its blog in the browser; its posts are HTML in its own Supabase project.
+  'vaporsmooth.com': { api: 'https://ocdfgxzujfsmexrbtyir.supabase.co', key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9jZGZneHp1amZzbWV4cmJ0eWlyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTg5Mjk3NDIsImV4cCI6MjA3NDUwNTc0Mn0.WAVMOZcYSZJlEyev9Fq843tJ7ZXv_LpL0Bc6D-j9G_A', table: 'blog_posts', sel: 'slug,title,excerpt,content,published_at,created_at', filter: 'status=eq.published', base: 'https://vaporsmooth.com/blog/', body: 'content', html: true },
 };
 const mdText = (m: string) => String(m || '').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/^#{1,6}\s*/gm, '').replace(/[*_`>|]/g, '').replace(/\n{2,}/g, '\n').trim().slice(0, TEXT_CAP);
 async function remoteBlogCands(r: Remote): Promise<Cand[]> {
@@ -73,7 +75,7 @@ async function remoteBlogCands(r: Remote): Promise<Cand[]> {
     for (const row of data || []) {
       if (!row.slug || !row.title) continue;
       const u = r.base + row.slug, date = isoDate(row.published_at || row.created_at), desc = clip(String(row.excerpt || ''), 400);
-      ownPages.set(u, { url: u, title: clip(row.title, 200), date, desc, text: mdText(row[r.body]) || desc });
+      ownPages.set(u, { url: u, title: clip(row.title, 200), date, desc, text: (r.html ? htmlToText(String(row[r.body] || '')).replace(/\n+/g, '\n').slice(0, TEXT_CAP) : mdText(row[r.body])) || desc });
       out.push({ url: u, title: clip(row.title, 200), date, desc });
     }
     ownDebug.n = out.length;

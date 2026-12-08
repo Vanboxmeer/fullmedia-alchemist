@@ -435,7 +435,8 @@ Deno.serve(async (req: Request) => {
       if (!preview) {
         existingKinds = Array.isArray(same?.card_kinds) ? same!.card_kinds as (string | null)[] : [];
         existingKinds.forEach((k, i) => { if (k && i !== slide - 1) avoid.add(k); });
-        for (const r of ((recent || []) as { card_kinds: (string | null)[] }[]).slice(0, 3)) { const k = (r.card_kinds || [])[0]; if (k) avoid.add(k); }
+        // 2026-12-08: also the same slide of the last posts, so slide 3 is not the same layout on every post.
+        for (const r of ((recent || []) as { card_kinds: (string | null)[] }[]).slice(0, 3)) { const k = (r.card_kinds || [])[0]; if (k) avoid.add(k); const ks = (r.card_kinds || [])[slide - 1]; if (ks && slide > 1) avoid.add(ks); }
       }
       const sameLooks = Array.isArray(same?.card_looks) ? same!.card_looks as (string | null)[] : [];
       sameLooks.forEach((l, i) => { if (l && i !== slide - 1) avoidLooks.push(l); });
