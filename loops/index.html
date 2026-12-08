@@ -1803,12 +1803,18 @@ window.drawBrand=function(c,p,t){
  if(b.logo&&BI.logo&&!BI.endCard){im=BI.logo;aw=Math.min(VW*.2,190);ah=aw*im.height/im.width;if(ah>H*.16){ah=H*.16;aw=ah*im.width/im.height}
   var ps=b.logoPos||'tr';x=ps[1]==='l'?VX+m:ps[1]==='r'?VX+VW-m-aw:VX+VW/2-aw/2;y=ps[0]==='t'?tp:H-m-ah;BI._logoR={x:x-VX,y:y,w:aw,h:ah,top:ps[0]==='t'};if(window.__qa)window.__qa.push({k:'logo',x0:x,y0:y,x1:x+aw,y1:y+ah});
   var lent=(ENTRANCES[tpl.logoEnt]||ENTRANCES.cut)(elapsed);var fl=Math.sin(6.283*.45*elapsed)*H*.004;
-  c.save();c.globalAlpha=.97*lent.a;c.shadowColor='rgba(0,0,0,.45)';c.shadowBlur=16;c.shadowOffsetY=4;
-  var lcx=x+aw/2,lcy=y+ah/2+fl;c.translate(lcx+lent.dx,lcy+lent.dy);if(lent.s!==1)c.scale(lent.s,lent.s);{c.save();c.shadowBlur=0;c.shadowColor='transparent';var lrr=Math.max(aw,ah)*.85,lpg=c.createRadialGradient(0,0,0,0,0,lrr);lpg.addColorStop(0,'rgba(6,7,10,.62)');lpg.addColorStop(.6,'rgba(6,7,10,.38)');lpg.addColorStop(1,'rgba(6,7,10,0)');c.fillStyle=lpg;c.beginPath();c.ellipse(0,0,lrr,lrr*Math.max(.7,ah/aw),0,0,6.283);c.fill();c.restore()}
+  /* 2026-12-08: no dark blob behind the logo. A logo with its own background (an app icon) sits as it is; a see-through
+     logo gets a clean chip in the colour that makes its ink read (light chip for dark ink, dark chip for light ink). */
+  var LI=logoInfo(im);
+  c.save();c.globalAlpha=.97*lent.a;if(LI.solid){c.shadowColor='rgba(0,0,0,.28)';c.shadowBlur=10;c.shadowOffsetY=2}
+  var lcx=x+aw/2,lcy=y+ah/2+fl;c.translate(lcx+lent.dx,lcy+lent.dy);if(lent.s!==1)c.scale(lent.s,lent.s);
+  if(!LI.solid){var pd=Math.min(aw,ah)*.16;c.save();c.fillStyle=LI.lum<.5?'rgba(255,255,255,.9)':'rgba(10,12,16,.55)';dRR(c,-aw/2-pd,-ah/2-pd,aw+pd*2,ah+pd*2,Math.min(aw,ah)*.3);c.fill();c.restore()}
   var rr=Math.min(aw,ah)*.22;c.beginPath();c.moveTo(-aw/2+rr,-ah/2);c.arcTo(aw/2,-ah/2,aw/2,ah/2,rr);c.arcTo(aw/2,ah/2,-aw/2,ah/2,rr);c.arcTo(-aw/2,ah/2,-aw/2,-ah/2,rr);c.arcTo(-aw/2,-ah/2,aw/2,-ah/2,rr);c.closePath();c.clip();
   c.drawImage(im,-aw/2,-ah/2,aw,ah);
   c.restore()}
 };
+/* how a logo should sit: does it carry its own background, and is its ink dark or light */
+function logoInfo(im){if(im._li)return im._li;var li={solid:false,lum:.5};try{var k=64,cv=document.createElement('canvas');cv.width=k;cv.height=k;var g=cv.getContext('2d');g.drawImage(im,0,0,k,k);var d=g.getImageData(0,0,k,k).data,op=0,sum=0,n=0;for(var q=0;q<d.length;q+=4){if(d[q+3]>200){op++;sum+=(d[q]*.299+d[q+1]*.587+d[q+2]*.114)/255;n++}}li.solid=op/(k*k)>.82;li.lum=n?sum/n:.5}catch(e){}im._li=li;return li}
 ['bkAd','bkPost','bkCol','bkLogo','bkMasc','bkFont','bkMsg'].forEach(function(id){$(id).addEventListener('change',function(){
  var k={bkAd:'ad',bkPost:'post',bkCol:'col',bkLogo:'logo',bkMasc:'masc',bkFont:'font',bkMsg:'msg'}[id];S.bk[k]=this.checked;
  if(id==='bkMsg'){S.words=this.checked?BI.msgs.join('\n'):'';$('words').value=S.words}
@@ -2005,7 +2011,7 @@ function dirBeat(c,x,w,i,u,slot,P,B,photo,acc,dark,fam,txt,hl,port,tt){
  var sizeBig=Math.round(Math.min(w*(port?.12:.085),H*(port?.085:.11))*ds),sizeMid=Math.round(Math.min(w*(port?.098:.07),H*.075)*ds);
  switch(B.lay){
  case 'bleed':{
-  if(photo){dCover(c,photo,x,0,w,H,1.08+.12*(u/slot),B.side*(u/slot-.5),.2*Math.sin(u))}else dBg(c,x,w,P,tt,acc,dark);
+  if(photo){var cm=camOf(photo,tt);dCover(c,photo,x,0,w,H,cm.z,cm.px,cm.py)}else dBg(c,x,w,P,tt,acc,dark);
   var g=c.createLinearGradient(0,H*(B.pos==='top'?0:.4),0,H*(B.pos==='top'?.6:1));if(B.pos==='top'){g.addColorStop(0,'rgba(0,0,0,.78)');g.addColorStop(1,'rgba(0,0,0,0)')}else{g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.82)')}
   c.fillStyle=g;c.fillRect(x,0,w,H);
   var by=B.pos==='top'?H*(port?.14:.08):B.pos==='mid'?H*.3:H*(port?.42:.52);
@@ -2055,7 +2061,7 @@ function dirBeat(c,x,w,i,u,slot,P,B,photo,acc,dark,fam,txt,hl,port,tt){
    c.save();c.globalAlpha=Math.min(1,e6*1.5)*dClamp((slot-u)/.3,0,1);c.fillStyle=li%2?(inv?'#ffffff':'#101018'):acc;c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=14;dRR(c,xx2,yy2,wd2,rh*.86,rh*.2);c.fill();c.shadowBlur=0;
    c.fillStyle=li%2?(inv?dark:'#ffffff'):dark;c.font='800 '+fs+'px '+fam;c.textAlign='center';c.textBaseline='middle';c.fillText(s2,xx2+wd2/2,yy2+rh*.44);c.restore();if(window.__qa&&e6>.99)window.__qa.push({k:'text',x0:xx2,y0:yy2,x1:xx2+wd2,y1:yy2+rh*.86,size:fs})});break}
  case 'letter':{
-  if(photo)dCover(c,photo,x,0,w,H,1.1+.14*(u/slot),-B.side*(u/slot-.5),0);else dBg(c,x,w,P,tt,acc,dark);
+  if(photo){var cm2=camOf(photo,tt);dCover(c,photo,x,0,w,H,cm2.z,cm2.px,cm2.py)}else dBg(c,x,w,P,tt,acc,dark);
   var bar=H*(port?.1:.13)*dEase(u/.5);c.fillStyle='#000';c.fillRect(x,0,w,bar);c.fillRect(x,H-bar,w,bar);
   var gg=c.createLinearGradient(0,H*.55,0,H-bar);gg.addColorStop(0,'rgba(0,0,0,0)');gg.addColorStop(1,'rgba(0,0,0,.7)');c.fillStyle=gg;c.fillRect(x,H*.55,w,H*.45-bar);
   var ly=(port&&photo)?H*.15:H*(port?.4:.6),lh2=H*(port?.26:.24);dScrim(c,x,w,ly,lh2,.62);
@@ -2066,6 +2072,9 @@ function dirBeat(c,x,w,i,u,slot,P,B,photo,acc,dark,fam,txt,hl,port,tt){
  }
 }
 
+/* 2026-12-08: one slow, continuous camera move per picture for the whole video, so a cut between two lines on the same
+   picture never makes it jump to a new crop. Each picture gets its own drift. */
+function camOf(ph,tt){if(ph._ck==null)ph._ck=(ph.width*7+ph.height*13)%628/100;var k=ph._ck;return{z:1.07+.07*(.5+.5*Math.sin(tt*.21+k)),px:.38*Math.sin(tt*.13+k),py:.18*Math.sin(tt*.17+k*1.7)}}
 /* 2026-12-08: a soft dark band behind words that sit over a bright part of a picture, so they always read */
 function dScrim(c,x,w,y,h,a){var pad=h*.45,g=c.createLinearGradient(0,y-pad,0,y+h+pad);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(.3,'rgba(0,0,0,'+a+')');g.addColorStop(.7,'rgba(0,0,0,'+a+')');g.addColorStop(1,'rgba(0,0,0,0)');c.save();c.fillStyle=g;c.fillRect(x,y-pad,w,h+pad*2);c.restore()}
 /* how a line arrives: applied around the whole beat */
@@ -2228,7 +2237,7 @@ function vthApply(P){
  var th=vthFor(P);if(P._thApplied===th.id)return th;
  var r=mkRnd((P.seed^hashStr(th.id))>>>0),pics=(BI.slides||[]).length>0,lays=th.lays.filter(function(l){return pics?picLays().indexOf(l)>-1:['poster','stack','bars'].indexOf(l)>-1});
  if(!lays.length)lays=pics?picLays().slice():['poster','stack','bars'];
- var last='',seen={},usedL={},extraFx=['none','particles','leak','grain','bokeh','scan'];P.beats.forEach(function(B,i){var ALLL=pics?picLays():['poster','stack','bars'],fresh=lays.filter(function(l){return!usedL[l]&&l!==last}),fresh2=ALLL.filter(function(l){return!usedL[l]&&l!==last}),opts=fresh.length?fresh:fresh2.length?fresh2:lays.filter(function(l){return l!==last});var l=opts.length?dPick(r,opts):lays[0];B.lay=l;last=l;usedL[l]=1;if(pics&&H>VW*1.2&&i>0)B.pos='top';B.tr=dPick(r,th.trs);B.bgv=th.bgs[i%th.bgs.length];B.fxv=th.fxs[(i+Math.floor(r()*th.fxs.length))%th.fxs.length];
+ var last='',seen={},usedL={},extraFx=['none','particles','leak','grain','bokeh','scan'];P.beats.forEach(function(B,i){var ALLL=pics?picLays():['poster','stack','bars'],fresh=lays.filter(function(l){return!usedL[l]&&l!==last}),fresh2=ALLL.filter(function(l){return!usedL[l]&&l!==last}),opts=fresh.length?fresh:fresh2.length?fresh2:lays.filter(function(l){return l!==last});var l=opts.length?dPick(r,opts):lays[0];B.lay=l;last=l;usedL[l]=1;if(pics&&H>VW*1.2)B.pos='top';if(pics)B.ph=(i+((P.seed||0)&1))%BI.slides.length; /* every new line, the next picture */B.tr=dPick(r,th.trs);B.bgv=th.bgs[i%th.bgs.length];B.fxv=th.fxs[(i+Math.floor(r()*th.fxs.length))%th.fxs.length];
   /* no two scenes alike: change the arrival, then the effect, before repeating a scene */
   for(var t=0;t<8&&seen[[B.lay,B.tr,B.bgv,B.fxv].join()];t++){if(t<3)B.tr=dPick(r,th.trs.concat(['slide','zoom','wipe']));else if(t<6)B.fxv=dPick(r,th.fxs.concat(extraFx));else B.lay=dPick(r,lays)}
   seen[[B.lay,B.tr,B.bgv,B.fxv].join()]=1});
