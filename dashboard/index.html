@@ -2335,7 +2335,7 @@ function optSummary() {
   const n = compCount();
   el.textContent = comp.listOn
     ? `${n} post${n === 1 ? '' : 's'} from your list · ${fmt}`
-    : `${n} post${n === 1 ? '' : 's'} · ${fmt}${h ? ' · → ' + h : ''}`;
+    : isVideoFirst() ? `${n} ${outMode() === 'loop' ? 'loop' : 'video'}${n === 1 ? '' : 's'}${h ? ' · → ' + h : ''}` : `${n} post${n === 1 ? '' : 's'} · ${fmt}${h ? ' · → ' + h : ''}`;
   const ex = $('#exLine'); if (ex) ex.innerHTML = n ? exchangeHtml(n, comp.format) : '<span class="left">Add at least one item to the list.</span>';
   paintMaterials();
   const st = $('#cntStep'); if (st) st.hidden = comp.listOn;
@@ -2363,6 +2363,7 @@ function wireComposer(prefill) {
   try { const lv = null; /* 2026-12-04: always open on Image or carousel; video is chosen on purpose, never remembered */ if ((lv === 'ad' || lv === 'loop') && outMode() === 'standard' && canMakeVideo()) { S.out = lv; S.lastVid = lv; if (!S.shapePicked) S.loopShape = lv === 'loop' ? 'wide' : 'portrait'; } } catch (e) {}
   wireOutField('compOut', () => {
     const m = outMode();
+    if (!comp.countTouched) { comp.count = (m === 'ad' || m === 'loop') ? 1 : 2; const c0 = $('#cnt'); if (c0) c0.textContent = comp.count; } /* one idea = one video unless you ask for more */
     try { localStorage.setItem('fa-compout', m === 'ad' || m === 'loop' ? m : 'standard'); } catch (e) {}
     const lk = $('#compOutLock');
     const locked = isVideoFirst() && !canMakeVideo();
@@ -2371,8 +2372,8 @@ function wireComposer(prefill) {
   });
   { const o = $('#compOut'); if (o && !$('#compOutLock')) { const n = document.createElement('div'); n.id = 'compOutLock'; n.className = 'notice'; n.hidden = true; n.style.marginTop = '8px'; n.innerHTML = 'Making a video is part of the paid plans. <a href="#" data-getcred>See plans</a>. Image posts work on every plan.'; (o.closest('.field') || o.parentElement).appendChild(n); n.hidden = !(isVideoFirst() && !canMakeVideo()); } }
   const out = $('#cnt');
-  $('#cntMinus').onclick = () => { comp.count = Math.max(1, comp.count - 1); out.textContent = comp.count; optSummary(); };
-  $('#cntPlus').onclick = () => { comp.count = Math.min(10, comp.count + 1); out.textContent = comp.count; optSummary(); };
+  $('#cntMinus').onclick = () => { comp.countTouched = true; comp.count = Math.max(1, comp.count - 1); out.textContent = comp.count; optSummary(); };
+  $('#cntPlus').onclick = () => { comp.countTouched = true; comp.count = Math.min(10, comp.count + 1); out.textContent = comp.count; optSummary(); };
   const cl2 = $('#compLink'); if (cl2) cl2.addEventListener('input', optSummary);
   $$('#compPlats .chip').forEach((c) => c.onclick = () => c.setAttribute('aria-pressed', c.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'));
   $('#ideasBtn').onclick = () => loadIdeas();
@@ -4029,7 +4030,8 @@ async function scriptQuickVideos(skus, shape, picks) {
   const prev = [];
   for (let i = 0; i < skus.length; i++) {
     const p = (S.posts || []).find((x) => x.sku === skus[i]) || { sku: skus[i] };
-    const url = p.content_link || (picks[i] && picks[i].url) || '';
+    const url0 = (picks[i] && picks[i].url) || p.content_link || '';
+    const url = (() => { try { const x = new URL(normalizeUrl(url0)); return (x.pathname.replace(/\/+$/, '') === '' && !x.search) ? '' : x.toString(); } catch (e) { return ''; } })();
     let beats = [], hls = [], cta = 'Read more';
     try {
       const d = await api('alchemist-ad-brief', { body: { action: 'brief', brand: S.brand, title: String(p.post_idea || (picks[i] && picks[i].title) || '').slice(0, 120), url, note: String(p.post_copy || '').slice(0, 1400), index: i + 1, total: skus.length, previous: prev, scenes: [], kind: 'ad', style: aiStyleOf() } });
@@ -4040,7 +4042,27 @@ async function scriptQuickVideos(skus, shape, picks) {
     saveLoopPlan([skus[i]], shape, { kind: 'ad', beats, hls, hasImg: false, url: '', cta, scene: '', spec: null, genre: '', len: 0, own: true });
   }
 }
+/* 2026-12-08: a Short video is made the same way everywhere: the posts are written and two new pictures are drawn for
+   each (no words on them), then a script is written for each video and the video is built from those pictures. */
+function vidArtToPic() { return { cinematic: 'cinematic', neon: 'cyberpunk', lofi: 'vintage_photo', storybook: 'watercolor', pixel: 'pixel', synth: 'vaporwave' }[(S.vopt && S.vopt.style) || ''] || ($('#compArt') ? $('#compArt').value : ''); }
+async function makeAdVideoPosts({ campaign, notes, count, items, plan }) {
+  const shape = S.loopShape || 'portrait';
+  const briefs = items && items.length ? itemsPayload(items) : (plan && planBriefs(plan).length ? planBriefs(plan) : null);
+  const n = Math.max(1, Math.min(10, briefs ? briefs.length : count));
+  const g = await genApi('generate-campaign-content', { body: {
+    brand: S.brand, campaignId: campaign.id, count: n, slidesPerPost: 2, model: curModel(), picturesShare: 100,
+    userRequest: notes || campaign.goal || '', feedKind: 'brief', today: todayYmd(), includeQr: false, artStyle: vidArtToPic(),
+    ...(briefs ? { postBriefs: briefs } : {}),
+    ...(plan ? { postDates: plan.post_dates || [], instructions: plan.instructions || [], planHeard: plan.heard || '' } : {}),
+  } });
+  const skus = g.skus || [];
+  await loadBrand(S.brand);
+  await scriptQuickVideos(skus, shape, []);
+  if (skus.length) vqHoldStart(skus.length);
+  return { skus, created: skus.length, credits_used: g.credits_used != null ? g.credits_used : quickVidCost(skus.length), videoFirst: true, scenes_queued: g.scenes_queued };
+}
 async function makeVideoPosts({ campaign, notes, count, items, plan, link, plats }) {
+  if (outMode() === 'ad') return makeAdVideoPosts({ campaign, notes, count, items, plan });
   const kind = outMode() === 'loop' ? 'loop' : 'ad', shape = S.loopShape || (kind === 'loop' ? 'wide' : 'portrait');
   let briefs = [];
   if (items && items.length) briefs = items.map((it) => ({ note: String(it.brief || '').trim(), url: it.link ? normalizeUrl(it.link) : '' }));
@@ -4205,14 +4227,15 @@ function wireOutField(id, onChange) {
   const el = document.getElementById(id); if (!el) return;
   const HINT = {
     standard: 'Pictures and a caption, ready to post.',
-    ad: 'Your idea becomes a short video: a script, timed on-screen lines, a scene the Alchemist designs from what your post is about (in the art style you pick, or your brand\u2019s), music, your logo and link on the end card. Made in your browser. ✦ 1 credit per video.',
+    ad: '',
     loop: 'A calm moving scene with music for ambiance, YouTube, Shorts or ads, in your brand colours. Made in your browser. ✦ 1 credit per video for the words.',
   };
   const fm = document.getElementById(id.replace(/Out$/, 'Fmt')) || (id === 'compOut' ? document.getElementById('fmtSeg') : null);
   const paint = () => {
     const m = outMode(), vid = m === 'ad' || m === 'loop';
     $$('[data-o]', el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.o === 'standard' ? !vid : b.dataset.o === m)));
-    const h = document.getElementById(id + 'H'); if (h) h.textContent = HINT[vid ? m : 'standard'];
+    const h = document.getElementById(id + 'H'); if (h) h.textContent = m === 'ad' ? `One video per post: two new pictures drawn for it (no words on them), a script with timed lines, music, your logo, and your link at the end. ✦ ${quickVidCost(1)} credits a video.` : HINT[vid ? m : 'standard'];
+    { const scL = el.parentElement && el.parentElement.querySelector('[data-v="scene"]'); if (scL && scL.parentElement) scL.parentElement.style.display = m === 'ad' ? 'none' : 'grid'; } /* a short video is drawn from its own pictures, not a ready-made scene */
     const tg = document.getElementById(id + 'T'); if (tg) { tg.style.display = 'none'; $$('[data-t]', tg).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === m))); }
     const sg = document.getElementById(id + 'S');
     if (sg) { sg.style.display = vid ? 'inline-flex' : 'none'; $$('[data-s]', sg).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === (S.loopShape || 'portrait')))); }
@@ -5438,6 +5461,7 @@ function slidesOf(count, fmt) {
   let s = 0; for (let i = 0; i < count; i++) s += MIXED_PATTERN[i % MIXED_PATTERN.length]; return s;
 }
 function costOf(count, fmt) {
+  if (outMode() === 'ad') return quickVidCost(count);
   if (isVideoFirst()) return count;
   return slidesOf(count, fmt) * MODEL_MULT[curModel()] + SCENE_CREDITS * pictureCount(count, fmt) + (outMode() === 'short' ? count : 0);
 }
