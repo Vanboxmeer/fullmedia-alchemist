@@ -123,7 +123,40 @@ export const PRESETS = {
   },
 };
 
-export const ARCHETYPES = ['statement', 'numeral', 'list', 'quote', 'event', 'photo', 'split', 'typewall', 'mascot', 'mark', 'photoonly', 'index', 'sticker', 'cover'];
+export const ARCHETYPES = ['statement', 'numeral', 'list', 'quote', 'event', 'photo', 'split', 'frame', 'overlay', 'typewall', 'mascot', 'mark', 'photoonly', 'index', 'sticker', 'cover'];
+// 2026-12-08: the picture's own shape (width / height), read from the image header. Brad: "stuck in this template of a
+// cropped small image that cuts off the whole picture". Scenes are drawn square, and the split card cut them into a
+// band 2.3x wider than tall. Layouts are now chosen so the picture keeps its shape.
+export function imgAspect(u) {
+  try {
+    if (typeof u !== 'string' || !u.startsWith('data:image/')) return null;
+    const c0 = u.indexOf(',') + 1; let b64 = u.slice(c0, c0 + 120000); b64 = b64.slice(0, b64.length - (b64.length % 4));
+    const bin = atob(b64), at = (i) => bin.charCodeAt(i);
+    if (at(0) === 0x89 && at(1) === 0x50) { const w = ((at(16) << 24) | (at(17) << 16) | (at(18) << 8) | at(19)) >>> 0, h = ((at(20) << 24) | (at(21) << 16) | (at(22) << 8) | at(23)) >>> 0; return w && h ? w / h : null; }
+    if (at(0) === 0xff && at(1) === 0xd8) {
+      let i = 2;
+      while (i + 9 < bin.length) {
+        if (at(i) !== 0xff) { i++; continue; }
+        const m = at(i + 1);
+        if (m === 0xd8 || m === 0x01 || m === 0xff || (m >= 0xd0 && m <= 0xd7)) { i += (m === 0xff ? 1 : 2); continue; }
+        const len = (at(i + 2) << 8) | at(i + 3);
+        if ((m >= 0xc0 && m <= 0xc3) || (m >= 0xc5 && m <= 0xc7) || (m >= 0xc9 && m <= 0xcb) || (m >= 0xcd && m <= 0xcf)) { const h = (at(i + 5) << 8) | at(i + 6), w = (at(i + 7) << 8) | at(i + 8); return w && h ? w / h : null; }
+        i += 2 + len;
+      }
+    }
+  } catch { /* unknown shape */ }
+  return null;
+}
+function photoAR(A) { if (!A || !A.photo) return null; if (A._ar === undefined) A._ar = imgAspect(A.photo); return A._ar; }
+// A card with points and a picture: only layouts that keep the picture's shape.
+function photoPtsKind(A, can, avoid, r) {
+  const ar = photoAR(A), c = [];
+  if (can.has('frame')) c.push('frame', 'frame');
+  if (can.has('overlay') && (ar === null || ar < 1.3)) c.push('overlay', 'overlay');
+  if (can.has('split') && ar !== null && ar >= 1.75) c.push('split', 'split');
+  const ok = c.filter((k) => !avoid.has(k));
+  return ok.length ? r.pick(ok) : c.length ? r.pick(c) : null;
+}
 
 // ── Small utilities ───────────────────────────────────────────────────────
 export function rng(seedStr) {
@@ -458,8 +491,11 @@ function labelEl(text, ctx, onColor) {
 function ctaEl(text, ctx, onColor, align = 'flex-start') {
   if (!text) return null;
   const { S, F, P } = ctx;
-  const t = String(text).slice(0, 26);
-  const base = { fontFamily: F.body, fontWeight: 700, fontSize: 32, alignSelf: align };
+  // 2026-12-08: never cut a word in half ("Scan to read the full guid"): up to 32 characters, cut at a space, smaller type when long.
+  let t = String(text).trim().replace(/\s+/g, ' ');
+  if (t.length > 32) { t = t.slice(0, 32); const sp = t.lastIndexOf(' '); if (sp > 14) t = t.slice(0, sp); }
+  const fsz = t.length > 26 ? 28 : 32;
+  const base = { fontFamily: F.body, fontWeight: 700, fontSize: fsz, alignSelf: align };
   switch (S.cta) {
     case 'pill': {
       // 2026-10-12: a button the same colour as the card vanishes (SpinQuest's
@@ -468,7 +504,7 @@ function ctaEl(text, ctx, onColor, align = 'flex-start') {
       const bg = pf.bg, fg = pf.fg;
       return div({ ...base, backgroundColor: bg, color: fg, padding: '20px 36px', borderRadius: Math.max(S.corner, 999 * (S.corner > 12 ? 1 : 0)) || 10 }, [t]);
     }
-    case 'outline': return div({ ...base, color: onColor || P.ink, border: `3px solid ${accOn(ctx, onColor)}`, padding: '16px 30px', textTransform: 'uppercase', letterSpacing: '3px', fontSize: 28 }, [t]);
+    case 'outline': return div({ ...base, color: onColor || P.ink, border: `3px solid ${accOn(ctx, onColor)}`, padding: '16px 30px', textTransform: 'uppercase', letterSpacing: '3px', fontSize: fsz - 4 }, [t]);
     case 'bracket': return div({ ...base, fontFamily: F.mono, color: accOn(ctx, onColor), fontSize: 30 }, [`[ ${t} ]`]);
     case 'arrow': return div({ ...base, color: onColor || P.ink, fontSize: 34, borderBottom: `6px solid ${accOn(ctx, onColor)}`, paddingBottom: 6 }, [`${t}  »`]);
     default: return div({ ...base, color: onColor || P.ink, borderBottom: `2px solid ${accOn(ctx, onColor)}`, paddingBottom: 6, fontWeight: 600 }, [t]);
@@ -751,12 +787,22 @@ function A_split(ctx) {
   const pts = (C.items || []).filter(Boolean).slice(0, 4);
   const hasPts = pts.length >= 2;
   const phRoll = r.range(0.46, 0.54);
-  const ph = Math.round(H * (hasPts ? 0.34 : phRoll));
+  // 2026-12-07: four picture layouts, chosen from the same roll (no extra random draws, so seeds stay stable):
+  // top band, bottom band, inset rounded picture, tall picture. "Try a different layout" never lands on the plain top band again.
+  const whole0 = ctx.photoFit === 'contain';
+  const vPool = hasPts ? ['top', 'inset'] : ['top', 'bottom', 'inset', 'tall'];
+  const vIdx = Math.min(3, Math.floor((phRoll - 0.46) / 0.02));
+  let vList = vPool;
+  if (ctx.avoid && ctx.avoid.has('split')) vList = vPool.filter((v) => v !== 'top');
+  const variant = whole0 ? 'top' : vList[vIdx % vList.length];
+  const inset = variant === 'inset';
+  const arS = photoAR(A), fitH = arS ? Math.round((W - (inset ? 56 : 0)) / arS) : 0;
+  const ph = hasPts ? Math.round(Math.min(H * 0.42, Math.max(H * 0.34, fitH || H * 0.34))) : Math.round(fitH ? Math.min(H * 0.56, Math.max(H * 0.36, fitH)) : H * (variant === 'tall' ? 0.5 : phRoll));
   // A whole picture (a site's share graphic) always sits on top, with
   // nothing drawn over it: its own words and logo stay readable.
   const whole = ctx.photoFit === 'contain';
   const imgTopRoll = r.chance(0.6);
-  const imgTop = whole || hasPts ? true : imgTopRoll;
+  const imgTop = whole || hasPts ? true : variant === 'bottom' ? false : (variant === 'top' ? imgTopRoll : true);
   const maxW = W - 2 * M - (ctx.reserve || 0);
   const subFit = C.sub ? fitText(measure, C.sub, { family: F.body, weight: ctx.weights.body, maxW: Math.min(maxW, 860), maxH: hasPts ? 64 : 100, min: 22, max: 32, lh: 1.3 }) : null;
   const head = fitText(measure, C.headline, { family: F.display, weight: ctx.weights.display, maxW, maxH: hasPts ? (H - ph) * 0.2 : (H - ph) * (subFit ? 0.32 : 0.48), min: hasPts ? 34 : 36, max: hasPts ? 68 : 96, lh: 1.03, upper: S.displayCase === 'upper' });
@@ -773,20 +819,106 @@ function A_split(ctx) {
   const radius = S.corner;
   return {
     G: { bg: G.bg, layers: [
-      div({ position: 'absolute', left: radius ? M / 2 : 0, top: imgTop ? (radius ? M / 2 : 0) : H - ph - (radius ? M / 2 : 0), width: radius ? W - M : W, height: ph, borderRadius: radius, overflow: 'hidden' }, [
-        img(A.photo, { width: radius ? W - M : W, height: ph, objectFit: ctx.photoFit || 'cover' }),
+      div({ position: 'absolute', left: inset ? 28 : (radius ? M / 2 : 0), top: imgTop ? (inset ? 28 : (radius ? M / 2 : 0)) : H - ph - (radius ? M / 2 : 0), width: inset ? W - 56 : (radius ? W - M : W), height: ph, borderRadius: inset ? 44 : radius, overflow: 'hidden' }, [
+        img(A.photo, { width: inset ? W - 56 : (radius ? W - M : W), height: ph, objectFit: ctx.photoFit || 'cover', objectPosition: ctx.photoFit === 'contain' ? undefined : '50% 28%' }),
         // 2026-11-25: the logo sits on this picture, so a soft dark shade at the top keeps the (light) logo readable on any photo.
         whole ? null : div({ position: 'absolute', left: 0, top: 0, width: radius ? W - M : W, height: Math.min(ph, 230), backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.3) 55%, rgba(0,0,0,0) 100%)' }),
       ]),
     ] },
     I, noOrnament: true,
-    body: div({ position: 'absolute', left: M, top: imgTop ? ph + 54 : M + 90, width: maxW, flexDirection: 'column', gap: 20 }, [
+    body: div({ position: 'absolute', left: M, top: imgTop ? ph + (inset ? 28 : 0) + 54 : M + 90, width: maxW, flexDirection: 'column', gap: 20 }, [
       labelEl(C.label, ctx, I.text),
       textBlock(head, { fontFamily: F.display, fontWeight: ctx.weights.display, color: I.text }),
       subFit ? textBlock(subFit, { fontFamily: F.body, fontWeight: ctx.weights.body, color: I.muted }) : null,
       ...(hasPts ? [div({ flexDirection: 'column', gap: 14, marginTop: 6 }, ptRows)] : []),
     ]),
     footer: true, compactFooter: true, logoTop: !imgTop, noLogoTop: whole || undefined, logoOverPhoto: imgTop && !whole,
+  };
+}
+
+// 2026-12-08: the whole picture in a frame, sized by its own shape (never cropped). A tall or square picture
+// sits beside the headline; a wide one sits on top. Points and the sub-line run below.
+function A_frame(ctx) {
+  const { W, H, C, F, M, S, measure, P, A, r } = ctx;
+  const G = groundEl(ctx);
+  const I = inksFor(G.bg, P);
+  const ar = photoAR(A) || 1;
+  const pts = (C.items || []).filter(Boolean).slice(0, 4), hasPts = pts.length >= 2;
+  const top0 = M + 96, foot = 260, maxW = W - 2 * M, availH = H - top0 - foot;
+  const boxH = Math.round(availH * (hasPts ? 0.5 : 0.62));
+  let pw = Math.min(maxW, Math.round(boxH * ar)), ph = Math.round(pw / ar);
+  if (ph > boxH) { ph = boxH; pw = Math.round(ph * ar); }
+  const side = pw <= maxW * 0.62;
+  const right = side && r.chance(0.5);
+  const gap = 44, colW = side ? maxW - pw - gap : maxW;
+  const rad = Math.max(10, Math.min(28, S.corner || 14)), pad = 8;
+  const frameX = side ? (right ? W - M - pw : M) : M + Math.round((maxW - pw) / 2);
+  const head = fitText(measure, C.headline, { family: F.display, weight: ctx.weights.display, maxW: colW, maxH: side ? ph - 80 : availH * 0.2, min: 32, max: side ? 80 : 88, lh: 1.05, upper: S.displayCase === 'upper' });
+  const subFit = C.sub ? fitText(measure, C.sub, { family: F.body, weight: ctx.weights.body, maxW, maxH: 84, min: 22, max: 30, lh: 1.3 }) : null;
+  const belowH = availH - ph - 36 - (side ? 0 : (head.height || 0) + 70) - (subFit ? (subFit.height || 50) + 18 : 0);
+  const rowH = Math.max(36, Math.min(66, Math.floor((belowH - 12 * Math.max(0, pts.length - 1)) / Math.max(1, pts.length))));
+  const ptRows = hasPts ? pts.map((t, i) => {
+    const f = fitText(measure, t, { family: F.body, weight: 600, maxW: maxW - 64, maxH: rowH, min: 20, max: 32, lh: 1.15 });
+    return div({ flexDirection: 'row', alignItems: 'center', gap: 20 }, [
+      div({ width: 44, height: 44, borderRadius: S.corner > 16 ? 999 : Math.min(10, S.corner), ...badgeCols(P, G.bg, i), fontFamily: F.display, fontWeight: ctx.weights.displayHeavy, fontSize: 24, alignItems: 'center', justifyContent: 'center' }, [String(i + 1)]),
+      textBlock(f, { fontFamily: F.body, fontWeight: 600, color: I.text, flex: 1 }),
+    ]);
+  }) : [];
+  const words = [labelEl(C.label, ctx, I.text), textBlock(head, { fontFamily: F.display, fontWeight: ctx.weights.display, color: I.text })];
+  const top = side
+    ? div({ flexDirection: right ? 'row' : 'row-reverse', justifyContent: 'space-between', alignItems: 'center', width: maxW, height: ph }, [
+        div({ flexDirection: 'column', gap: 18, width: colW }, words),
+        div({ width: pw, height: ph }, []),
+      ])
+    : div({ flexDirection: 'column', gap: 18, width: maxW }, [div({ width: maxW, height: ph }, []), ...words]);
+  return {
+    G: { bg: G.bg, layers: [
+      ...(G.layers || []),
+      div({ position: 'absolute', left: frameX - pad, top: top0 - pad, width: pw + 2 * pad, height: ph + 2 * pad, borderRadius: rad + pad, backgroundColor: rgba(I.accent || P.accent, 0.9) }, []),
+      div({ position: 'absolute', left: frameX, top: top0, width: pw, height: ph, borderRadius: rad, overflow: 'hidden' }, [img(A.photo, { width: pw, height: ph, objectFit: 'cover' })]),
+    ] },
+    I, noOrnament: true,
+    body: div({ position: 'absolute', left: M, top: top0, width: maxW, flexDirection: 'column', gap: 24 }, [
+      top,
+      subFit ? textBlock(subFit, { fontFamily: F.body, fontWeight: ctx.weights.body, color: I.muted }) : null,
+      ...(hasPts ? [div({ flexDirection: 'column', gap: 12 }, ptRows)] : []),
+    ]),
+    footer: true, compactFooter: true,
+  };
+}
+
+// 2026-12-08: the picture fills the card (a square or tall picture loses nothing top to bottom); the words and
+// points sit on a deep shade over its lower part.
+function A_overlay(ctx) {
+  const { W, H, C, F, M, S, measure, P, A } = ctx;
+  const bg = mix(P.dark ? P.ground : P.ink0, '#000000', 0.6);
+  const I = { dark: true, text: '#ffffff', accent: contrast(P.accent, '#111111') > 3 ? P.accent : P.second, muted: 'rgba(255,255,255,0.84)' };
+  const maxW = W - 2 * M;
+  const pts = (C.items || []).filter(Boolean).slice(0, 4);
+  const head = fitText(measure, C.headline, { family: F.display, weight: ctx.weights.display, maxW, maxH: H * 0.16, min: 38, max: 84, lh: 1.04, upper: S.displayCase === 'upper' });
+  const subFit = C.sub ? fitText(measure, C.sub, { family: F.body, weight: ctx.weights.body, maxW, maxH: 72, min: 22, max: 30, lh: 1.3 }) : null;
+  const rowH = Math.max(36, Math.min(58, Math.floor((H * 0.24) / Math.max(1, pts.length))));
+  const ptRows = pts.map((t, i) => {
+    const f = fitText(measure, t, { family: F.body, weight: 600, maxW: maxW - 64, maxH: rowH, min: 20, max: 30, lh: 1.15 });
+    return div({ flexDirection: 'row', alignItems: 'center', gap: 18 }, [
+      div({ width: 40, height: 40, borderRadius: 999, backgroundColor: I.accent, color: '#111111', fontFamily: F.display, fontWeight: ctx.weights.displayHeavy, fontSize: 22, alignItems: 'center', justifyContent: 'center' }, [String(i + 1)]),
+      textBlock(f, { fontFamily: F.body, fontWeight: 600, color: '#ffffff', flex: 1 }),
+    ]);
+  });
+  return {
+    G: { bg, layers: [
+      img(A.photo, { position: 'absolute', left: 0, top: 0, width: W, height: H, objectFit: 'cover', objectPosition: '50% 30%' }),
+      div({ position: 'absolute', left: 0, top: 0, width: W, height: 240, backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0) 100%)' }),
+      div({ position: 'absolute', left: 0, top: Math.round(H * 0.34), width: W, height: H - Math.round(H * 0.34), backgroundImage: `linear-gradient(180deg, ${rgba(bg, 0)} 0%, ${rgba(bg, 0.72)} 26%, ${rgba(bg, 0.94)} 48%, ${rgba(bg, 0.97)} 100%)` }),
+    ] },
+    I, noOrnament: true,
+    body: div({ position: 'absolute', left: M, bottom: M + 170, width: maxW, flexDirection: 'column', gap: 18 }, [
+      labelEl(C.label, ctx, '#ffffff'),
+      textBlock(head, { fontFamily: F.display, fontWeight: ctx.weights.display, color: '#ffffff', textShadow: '0 2px 6px rgba(0,0,0,0.5)' }),
+      subFit ? textBlock(subFit, { fontFamily: F.body, color: 'rgba(255,255,255,0.88)' }) : null,
+      pts.length ? div({ flexDirection: 'column', gap: 12, marginTop: 4 }, ptRows) : null,
+    ]),
+    footer: true, footerOnDark: true, logoOverPhoto: true,
   };
 }
 
@@ -960,7 +1092,7 @@ function A_cover(ctx) {
   };
 }
 
-const BUILDERS = { statement: A_statement, numeral: A_numeral, list: A_list, quote: A_quote, event: A_event, photo: A_photo, split: A_split, typewall: A_typewall, mascot: A_mascot, mark: A_mark, photoonly: A_photoonly, index: A_index, sticker: A_sticker, cover: A_cover };
+const BUILDERS = { statement: A_statement, numeral: A_numeral, list: A_list, quote: A_quote, event: A_event, photo: A_photo, split: A_split, frame: A_frame, overlay: A_overlay, typewall: A_typewall, mascot: A_mascot, mark: A_mark, photoonly: A_photoonly, index: A_index, sticker: A_sticker, cover: A_cover };
 
 // Which archetypes this content can honestly fill.
 export function possibleKinds(C, A, opts = {}) {
@@ -976,7 +1108,7 @@ export function possibleKinds(C, A, opts = {}) {
     // words ride on a picture card, or the new picture never shows (CoachDrills: two redraws, same card, credits spent for nothing).
     if (C.quote && !(opts.preferPhoto && A.photo && C.headline)) { k.clear(); k.add('quote'); return k; }
     if (C.event && C.event.day && C.event.month) k.add('event');
-    if (A.photo && C.headline) { k.add('photo'); k.add('split'); }
+    if (A.photo && C.headline) { k.add('photo'); k.add('split'); k.add('frame'); if ((C.items || []).filter(Boolean).length >= 2) k.add('overlay'); }
     if (A.mascot && C.headline) k.add('mascot');
   }
   if (words !== 'full') { if (A.photo) k.add('photoonly'); k.add('mark'); }
@@ -986,7 +1118,9 @@ export function possibleKinds(C, A, opts = {}) {
 export function chooseKind(C, A, S, r, opts = {}) {
   // A kept layout is only kept when it can show every point; with two or more points it moves to one that can.
   const nPts = (C.items || []).filter(Boolean).length;
-  if (opts.kind && BUILDERS[opts.kind] && possibleKinds(C, A, opts).has(opts.kind) && !(nPts >= 2 && !['list', 'index', 'split', 'quote', 'event', 'numeral', 'photoonly', 'mark'].includes(opts.kind))) return opts.kind;
+  // A kept split card is kept only when the picture is wide enough for its band.
+  const splitBad = opts.kind === 'split' && A.photo && (photoAR(A) === null || photoAR(A) < 1.6);
+  if (opts.kind && !splitBad && BUILDERS[opts.kind] && possibleKinds(C, A, opts).has(opts.kind) && !(nPts >= 2 && !['list', 'index', 'split', 'frame', 'overlay', 'quote', 'event', 'numeral', 'photoonly', 'mark'].includes(opts.kind))) return opts.kind;
   const can = possibleKinds(C, A, opts);
   if (!can.size) return A.photo ? 'photoonly' : 'mark';
   const avoid = new Set(opts.avoid || []);
@@ -995,15 +1129,17 @@ export function chooseKind(C, A, S, r, opts = {}) {
   if (can.has('event')) return 'event';
   if (can.has('quote')) return 'quote';
   // Points on a card that has a picture: the split card keeps the picture and shows the points.
-  if (nPts >= 2 && A.photo && opts.words !== 'none' && can.has('split')) return 'split';
+  if (nPts >= 2 && A.photo && opts.words !== 'none') { const pk = photoPtsKind(A, can, avoid, r); if (pk) return pk; }
   // A picture drawn for this post (the brand's character in a scene, or in a
   // new pose) is the star of the card.
   if (opts.preferPhoto && A.photo) {
     if (opts.words === 'none') return 'photoonly';
     // Points on a picture card: only the split card shows them.
     const pts = (C.items || []).filter(Boolean).length;
-    const pick = r.pick(['photo', 'photo', 'split']);
-    return pts >= 2 && can.has('split') ? 'split' : pick;
+    const wideP = (photoAR(A) || 0) >= 1.6, pool = ['photo', 'photo', wideP ? 'split' : 'frame'];
+    const pick = r.pick(pool.filter((k) => !avoid.has(k)).length ? pool.filter((k) => !avoid.has(k)) : pool);
+    if (pts >= 2) { const pk = photoPtsKind(A, can, avoid, r); if (pk) return pk; }
+    return pick;
   }
   // A pose drawn for this post always gets the character's own card.
   if (opts.preferMascot && A.mascot && can.has('mascot')) return 'mascot';
@@ -1014,7 +1150,7 @@ export function chooseKind(C, A, S, r, opts = {}) {
     const lean = listy.filter((k) => S.lean.includes(k));
     return r.pick(lean.length ? lean : listy);
   }
-  if (can.has('photo') && !avoid.has('photo') && r.chance(0.45)) return r.chance(0.6) ? 'photo' : 'split';
+  if (can.has('photo') && !avoid.has('photo') && r.chance(0.45)) return r.chance(0.6) ? 'photo' : ((photoAR(A) || 0) >= 1.6 ? 'split' : 'frame');
   // A preset only uses the archetypes it leans on, so a brand keeps a
   // recognisable family of compositions; anything else is a last resort.
   const weighted = [];
@@ -1201,7 +1337,7 @@ export function buildCard({ design, content, assets, opts = {} }, measure) {
   const A = assets || {};
   const C = cleanContent(content || {});
   // photoFit 'contain': show the whole picture (a site's share graphic carries its own words and logo).
-  const ctx = { W, H, D, S, P, F, M, r, A, C, measure, weights, photoFit: opts.photoFit === 'contain' ? 'contain' : 'cover', hideLogo: !!opts.hideLogo };
+  const ctx = { W, H, D, S, P, F, M, r, A, C, measure, weights, avoid: new Set(opts.avoid || []), photoFit: opts.photoFit === 'contain' ? 'contain' : 'cover', hideLogo: !!opts.hideLogo };
   const kind = chooseKind(C, A, S, r, opts);
   // The brand's character joins text cards in different poses, and the text
   // column is narrowed so it never sits under the character.
@@ -1212,7 +1348,7 @@ export function buildCard({ design, content, assets, opts = {} }, measure) {
   ctx.reserve = extraMascot === 'peek' ? Math.round(W * 0.3) : extraMascot === 'sticker' ? Math.round(W * 0.22) : 0;
   { // layouts that cannot draw a list of points keep the words as one line instead of dropping them
     const its = (C.items || []).filter(Boolean);
-    const drawsPts = kind === 'list' || kind === 'index' || (kind === 'split' && its.length >= 2) || kind === 'quote' || kind === 'photoonly' || kind === 'mark';
+    const drawsPts = kind === 'list' || kind === 'index' || (['split', 'frame', 'overlay'].includes(kind) && its.length >= 2) || kind === 'quote' || kind === 'photoonly' || kind === 'mark';
     if (its.length && !drawsPts) C.sub = C.sub ? C.sub : its.join(' \u00b7 ').slice(0, 220);
   }
   const out = BUILDERS[kind](ctx);
