@@ -1570,6 +1570,7 @@ async function loadBrand(brand) {
   // Posts of archived campaigns (and old posts with no campaign) are kept in
   // the database but leave the app: calendar, reminders, export, quests.
   { const live = new Set(S.campaigns.map((c) => c.id)); S.posts = S.posts.filter((p) => p.campaign_id && live.has(p.campaign_id)); }
+  syncVideos(brand); /* 2026-12-08: videos saved in the cloud show on every device */
   // 2026-10-12: captions saved for one network (Captions for each account).
   S.platCopy = await termsRpc('cc_platform_copy_get', { p_brand: brand }).catch(() => ({})) || {};
   trkLoad(true).then(trkPrime).catch(() => {});
@@ -2440,7 +2441,7 @@ function wireFmtField(field, get, set) {
 const QUICK_FMT = 'carousel3', QUICK_MAX = 4;
 /* 2026-12-07: Image or carousel is always the starting choice; video is picked on purpose and never remembered (an old saved choice is cleared) */
 function quickKind() { try { localStorage.removeItem('fa-quick-kind:' + S.brand); } catch (e) {} return S._qkind === 'loop' ? 'loop' : 'pictures'; }
-function quickVidCost(n) { return slidesOf(n, 'carousel2') * MODEL_MULT[curModel()] + (picturesOn() ? SCENE_CREDITS * slidesOf(n, 'carousel2') : 0) + n; }
+function quickVidCost(n) { return slidesOf(n, 'carousel2') * MODEL_MULT[curModel()] + (picturesOn() ? SCENE_CREDITS * slidesOf(n, 'carousel2') : 0) + n + ((S.vopt && S.vopt.voice) ? n : 0); }
 function quickShape() { try { const v = localStorage.getItem('fa-quick-shape:' + S.brand); return LOOP_SHAPES[v] ? v : 'portrait'; } catch (e) { return 'portrait'; } }
 function quickSet(k, v) { try { localStorage.setItem(k + ':' + S.brand, v); } catch (e) {} }
 function quickDaysText(n) { return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'; }
@@ -3920,8 +3921,32 @@ function isVideoFirst() { const m = outMode(); return m === 'ad' || m === 'loop'
 const LM_KEY = 'fa-loopmap';
 const LOOP_SHAPES = { wide: 'Wide 16:9', portrait: 'Portrait 9:16', square: 'Square 1:1', feed: 'Feed 4:5' };
 function lmMap() { try { return JSON.parse(localStorage.getItem(LM_KEY) || '{}') || {}; } catch (e) { return {}; } }
-function loopOf(p) { return (p && lmMap()[p.sku]) || null; }
-function saveLoopPlan(skus, shape, extra) { try { const m = lmMap(); skus.forEach((k) => { m[k] = Object.assign({}, m[k] || {}, { shape }, extra || {}); }); localStorage.setItem(LM_KEY, JSON.stringify(m)); } catch (e) {} }
+function loopOf(p) { if (!p) return null; const loc = lmMap()[p.sku]; if (loc) return loc; const sp = p.video_meta ? p : (S.posts || []).find((x) => x.sku === p.sku); return (sp && sp.video_meta) || null; }
+/* 2026-12-08: the cloud copy of each video and its plan, so a video made on the laptop plays on the phone too */
+async function syncVideos(brand) {
+  try {
+    const r = await api('post-video', { body: { action: 'list', brand } });
+    if (brand !== S.brand || !r || !Array.isArray(r.videos)) return;
+    const by = new Map(r.videos.map((v) => [v.sku, v])); let fresh = false;
+    (S.posts || []).forEach((p) => { const v = by.get(p.sku); if (v) { if (v.video_meta && !lmMap()[p.sku]) fresh = true; p.video_url = v.video_url || null; p.video_meta = v.video_meta || null; } });
+    if (fresh) { try { if (S.view === 'campaign') renderCampaign(); else if (S.view === 'home') renderHome(); } catch (e) {} } else r.videos.forEach((v) => repaintLoopBlocks(v.sku));
+    /* videos made on this device before cloud saving: send them up once */
+    for (const p of (S.posts || [])) { if (!p.video_url && lmMap()[p.sku]) { const v = await loopVideoFor(p.sku); if (v && v.blob) await cloudSaveVideo(p.sku); } }
+  } catch (e) {}
+}
+function pushLoopPlan(sku) { const m = lmMap()[sku]; if (!m || !S.brand) return; const { recipe, ...meta } = m; api('post-video', { body: { action: 'plan', brand: S.brand, sku, meta } }).catch(() => {}); }
+async function cloudSaveVideo(sku) {
+  try {
+    const v = await loopVideoFor(sku); if (!v || !v.blob || v.blob.size > 60 * 1048576) return;
+    pushLoopPlan(sku);
+    const up = await api('post-video', { body: { action: 'upload', brand: S.brand, sku } });
+    const put = await fetch(up.signedUrl, { method: 'PUT', headers: { 'content-type': 'video/mp4', 'x-upsert': 'true' }, body: v.blob });
+    if (!put.ok) return;
+    const dn = await api('post-video', { body: { action: 'done', brand: S.brand, sku, path: up.path } });
+    const p = (S.posts || []).find((x) => x.sku === sku); if (p && dn && dn.url) { p.video_url = dn.url; repaintLoopBlocks(sku); }
+  } catch (e) {}
+}
+function saveLoopPlan(skus, shape, extra) { try { const m = lmMap(); skus.forEach((k) => { m[k] = Object.assign({}, m[k] || {}, { shape }, extra || {}); }); localStorage.setItem(LM_KEY, JSON.stringify(m)); } catch (e) {} skus.forEach(pushLoopPlan); }
 function saveLoopRecipe(sku, recipe) { try { const m = lmMap(); m[sku] = Object.assign({}, m[sku] || {}, { shape: (recipe && recipe.shape) || (m[sku] && m[sku].shape) || 'wide', recipe, at: Date.now() }); localStorage.setItem(LM_KEY, JSON.stringify(m)); } catch (e) {} }
 async function loopAssets() {
   const bd = S.brandData || {}, ds = bd.design_system || {}, fonts = ds.fonts || {};
@@ -3933,6 +3958,17 @@ async function loopAssets() {
   };
   const [lg, mc] = await Promise.all([toData(logo), toData(ch)]);
   return { logo: lg, mascot: mc, font: String(fonts.display || fonts.heading || '').replace(/[^A-Za-z0-9 ]/g, '').trim() };
+}
+/* 2026-12-08: the voice-over clips of a video, kept on this device with the video studio's other sound */
+function voiceDb(fn) { return new Promise((res) => { try { const r = indexedDB.open('alchemist-loops', 1); r.onupgradeneeded = () => { const d = r.result; ['audio', 'video'].forEach((n) => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: 'id' }); }); }; r.onsuccess = () => { try { fn(r.result, res); } catch (e) { res(null); } }; r.onerror = () => res(null); } catch (e) { res(null); } }); }
+function voiceSave(sku, clips) { return voiceDb((db, res) => { const t = db.transaction('audio', 'readwrite'); t.objectStore('audio').put({ id: 'voice:' + sku, sku, clips, at: Date.now() }); t.oncomplete = () => res(true); t.onerror = () => res(null); }); }
+function voiceGet(sku) { return voiceDb((db, res) => { const q = db.transaction('audio', 'readonly').objectStore('audio').get('voice:' + sku); q.onsuccess = () => res((q.result && q.result.clips) || null); q.onerror = () => res(null); }); }
+async function voiceDur(clips) { try { const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext; const oc = new OC(1, 1, 44100); let mx = 0; for (const d of clips) { if (!d) continue; const ab = await (await fetch(d)).arrayBuffer(); const b = await oc.decodeAudioData(ab); mx = Math.max(mx, b.duration); } return mx; } catch (e) { return 0; } }
+async function makeVoice(sku, beats) {
+  const voice = (S.vopt && S.vopt.voice) || ''; if (!voice || !beats || !beats.length) return false;
+  try { const r = await api('video-voice', { body: { brand: S.brand, sku, lines: beats, voice } }); if (r && r.clips && r.clips.length) { await voiceSave(sku, r.clips); return true; } }
+  catch (e) { if (e && e.status === 401) throw e; toast('The voice-over could not be made: ' + (e.message || 'try again') + ' The video is made without it.', 'err', 8000); }
+  return false;
 }
 function loopVideoFor(sku) {
   return new Promise((res) => {
@@ -3947,9 +3983,12 @@ function loopVideoFor(sku) {
 async function paintLoopBlock(root, p) {
   const blk = root && root.querySelector ? root.querySelector('.loopblk') : null; if (!blk || !p) return;
   const lm = loopOf(p) || {}, shp = LOOP_SHAPES[lm.shape] || 'Wide 16:9', v = await loopVideoFor(p.sku), lab = lm.kind === 'ad' ? 'Short video' : 'Reel';
-  if (v && v.blob) {
+  const cloud = p.video_url || ((S.posts || []).find((x) => x.sku === p.sku) || {}).video_url || '';
+  if (!(v && v.blob) && cloud) {
+    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">saved to your account</span></div><video controls loop playsinline preload="metadata"${posterGet(p.sku) ? ` poster="${posterGet(p.sku)}"` : ''} src="${esc(cloud)}" style="width:100%;max-height:380px;border-radius:12px;background:#000"></video><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><a class="btn btn-gold btn-sm" href="${esc(cloud)}" target="_blank" rel="noopener" download>Download video</a><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Edit the ${lm.kind === 'ad' ? 'video' : 'reel'}</button><button type="button" class="btn btn-ghost btn-sm" data-lo="redo">Make it again</button></div>`;
+  } else if (v && v.blob) {
     const url = URL.createObjectURL(v.blob);
-    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">${(v.size / 1048576).toFixed(1)} MB · made on your device</span></div><video controls loop playsinline preload="metadata"${posterGet(p.sku) ? ` poster="${posterGet(p.sku)}"` : ''} src="${url}" style="width:100%;max-height:380px;border-radius:12px;background:#000"></video><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><a class="btn btn-gold btn-sm" download="${esc(v.name || 'reel.mp4')}" href="${url}">Download video</a><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Edit the ${lm.kind === 'ad' ? 'video' : 'reel'}</button><button type="button" class="btn btn-ghost btn-sm" data-lo="redo">Make it again</button></div>`;
+    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">${(v.size / 1048576).toFixed(1)} MB · ${cloud ? 'saved to your account' : 'on this device only'}</span></div><video controls loop playsinline preload="metadata"${posterGet(p.sku) ? ` poster="${posterGet(p.sku)}"` : ''} src="${url}" style="width:100%;max-height:380px;border-radius:12px;background:#000"></video><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><a class="btn btn-gold btn-sm" download="${esc(v.name || 'reel.mp4')}" href="${url}">Download video</a><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Edit the ${lm.kind === 'ad' ? 'video' : 'reel'}</button><button type="button" class="btn btn-ghost btn-sm" data-lo="redo">Make it again</button></div>`;
   } else {
     blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">not made yet</span></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-gold btn-sm" data-lo="make">Make the ${lm.kind === 'ad' ? 'video' : 'reel'} (${lm.kind === 'ad' && lm.beats ? adDuration(lm.beats.length) : 15} s)</button><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Customize first</button></div>`;
   }
@@ -3958,7 +3997,7 @@ async function paintLoopBlock(root, p) {
       vv.onloadedmetadata = () => { try { vv.currentTime = Math.min(2, (vv.duration || 4) * 0.4); } catch (e) {} };
       vv.onseeked = () => { try { const k = Math.min(1, 520 / Math.max(vv.videoWidth, vv.videoHeight)), c = document.createElement('canvas'); c.width = Math.round(vv.videoWidth * k); c.height = Math.round(vv.videoHeight * k); c.getContext('2d').drawImage(vv, 0, 0, c.width, c.height); posterSet(p.sku, c.toDataURL('image/jpeg', 0.82)); } catch (e) {} URL.revokeObjectURL(vv.src); };
     } catch (e) {} }
-  blk.querySelectorAll('[data-lo]').forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openLoopStudio(p, null, { auto: b.dataset.lo === 'make' || b.dataset.lo === 'redo' }); });
+  blk.querySelectorAll('[data-lo]').forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openLoopStudio(p, null, { auto: b.dataset.lo === 'make' || b.dataset.lo === 'redo', fresh: b.dataset.lo === 'redo' }); });
 }
 function repaintLoopBlocks(sku) { $$('.loopblk').forEach((b) => { if (b.dataset.sku === sku) { const p = (S.posts || []).find((x) => x.sku === sku) || { sku }; paintLoopBlock(b.parentNode, p); } }); }
 async function loopPostSlides(p) {
@@ -4040,6 +4079,7 @@ async function scriptQuickVideos(skus, shape, picks) {
     } catch (e) { if (e && e.status === 401) return; }
     if (beats.length < 2) { beats = [String(p.post_idea || '').split(/\s*[:|—–]\s*/)[0]].concat(adBeats(p.post_copy)).filter(Boolean).slice(0, 5); hls = []; }
     saveLoopPlan([skus[i]], shape, { kind: 'ad', beats, hls, hasImg: false, url: '', cta, scene: '', spec: null, genre: '', len: 0, own: true });
+    await makeVoice(skus[i], beats);
   }
 }
 /* 2026-12-08: a Short video is made the same way everywhere: the posts are written and two new pictures are drawn for
@@ -4168,10 +4208,10 @@ function _runLoopHidden(p) {
   const onMsg = (ev) => {
     if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
     const m = ev.data || {};
-    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } if (lm.own && slides.length && assets) assets.mascot = ''; /* 2026-12-08: the character is already drawn into its own pictures; never a second copy on top */ } const rc = lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand } : null, recipe: rc, design: dz, auto: true }, location.origin); } });
+    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } if (lm.own && slides.length && assets) assets.mascot = ''; /* 2026-12-08: the character is already drawn into its own pictures; never a second copy on top */ } const rc = null; /* 2026-12-08: a video drawn by the queue is always a fresh design, never a replay of an old saved one */ const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); const vc = isAd ? await voiceGet(p.sku) : null; if (vc && vc.length) { const md = await voiceDur(vc); if (md) dz.loop = Math.max(dz.loop, Math.min(60, Math.round(lm.beats.length * (md + .5) + 3.2))); } frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand, voice: vc || null } : null, recipe: rc, design: dz, auto: true }, location.origin); } });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); if (m.recipe && m.recipe.ad && m.recipe.ad.beats && m.recipe.ad.beats.length) saveLoopPlan([p.sku], (m.recipe.shape || sh), { beats: m.recipe.ad.beats, hls: m.recipe.ad.hls || [], cta: m.recipe.ad.cta || lm.cta || '' }); }
     else if (m.type === 'loops-close') cleanup();
-    else if (m.type === 'loops-recorded') { posterSet(p.sku, m.poster); toast('Reel ready on this post.', 'ok'); cleanup(); nextVideoInQueue(p.sku); }
+    else if (m.type === 'loops-recorded') { posterSet(p.sku, m.poster); toast('Video ready on this post.', 'ok'); cleanup(); nextVideoInQueue(p.sku); cloudSaveVideo(p.sku); }
   };
   window.addEventListener('message', onMsg);
   // Safety timeout: clean up if nothing happens in 5 minutes
@@ -4203,10 +4243,10 @@ function openLoopStudio(p, shapeIn, opts) {
   const onMsg = (ev) => {
     if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
     const m = ev.data || {};
-    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } if (lm.own && slides.length && assets) assets.mascot = ''; /* 2026-12-08: the character is already drawn into its own pictures; never a second copy on top */ } const rc = lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand } : null, recipe: rc, design: dz, auto: !!opts.auto }, location.origin); } });
+    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } if (lm.own && slides.length && assets) assets.mascot = ''; /* 2026-12-08: the character is already drawn into its own pictures; never a second copy on top */ } const rc = !opts.fresh && lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; /* Make it again = a fresh design; Edit keeps yours */ const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); const vc = isAd ? await voiceGet(p.sku) : null; if (vc && vc.length) { const md = await voiceDur(vc); if (md) dz.loop = Math.max(dz.loop, Math.min(60, Math.round(lm.beats.length * (md + .5) + 3.2))); } frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand, voice: vc || null } : null, recipe: rc, design: dz, auto: !!opts.auto }, location.origin); } });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); if (m.recipe && m.recipe.ad && m.recipe.ad.beats && m.recipe.ad.beats.length) saveLoopPlan([p.sku], (m.recipe.shape || sh), { beats: m.recipe.ad.beats, hls: m.recipe.ad.hls || [], cta: m.recipe.ad.cta || lm.cta || '' }); try { renderCampaign(); } catch (e) {} toast('Loop saved to this post.', 'ok'); }
     else if (m.type === 'loops-close') sheet.close();
-    else if (m.type === 'loops-recorded') { posterSet(p.sku, m.poster); toast('Reel ready on this post.', 'ok'); setTimeout(() => { sheet.close(); repaintLoopBlocks(p.sku); try { renderCampaign(); } catch (e) {} nextVideoInQueue(p.sku); }, 1200); }
+    else if (m.type === 'loops-recorded') { posterSet(p.sku, m.poster); toast('Video ready on this post.', 'ok'); cloudSaveVideo(p.sku); setTimeout(() => { sheet.close(); repaintLoopBlocks(p.sku); try { renderCampaign(); } catch (e) {} nextVideoInQueue(p.sku); }, 1200); }
   };
   window.addEventListener('message', onMsg);
   const sheet = openSheet({ title: (lm.kind === 'ad' ? 'Short ad · ' : 'Ambient loop · ') + LOOP_SHAPES[sh], body: '<iframe title="Ambient loop studio" allow="autoplay" src="/loops/?embed=1&shape=' + sh + '" style="width:100%;height:100%;border:0;display:block;background:#0f130c"></iframe>', onClose: () => window.removeEventListener('message', onMsg) });
@@ -4221,7 +4261,7 @@ function vidStyleKey() { return 'fa-vstyle:' + (S.brand || ''); }
 const VID_MUSIC = [['', 'Auto (fits the scene)'], ['lofi', 'Lo-fi chill'], ['house', 'Chill house'], ['chill', 'Downtempo'], ['synth', 'Synthwave'], ['tropical', 'Tropical'], ['holiday', 'Cosy holiday'], ['ambient', 'Ambient, no drums'], ['none', 'No music']];
 S.vopt = S.vopt || { scene: '', genre: '', len: 0, cta: '', style: '' };
 function outFieldHtml(id) {
-  return `<div class="field out-field"><span class="label">Format</span><div class="seg" id="${id}" role="group" aria-label="Format"><button type="button" data-o="standard">Image or carousel</button><button type="button" data-o="ad">Short video</button><button type="button" data-o="loop">Ambient loop</button></div><div class="seg" id="${id}T" role="group" aria-label="Video type" style="display:none!important;margin-top:8px"><button type="button" data-t="ad">Short video</button><button type="button" data-t="loop">Ambient loop</button></div> <div class="seg" id="${id}S" role="group" aria-label="Video shape" style="display:none;margin-top:8px"><button type="button" data-s="portrait">Portrait 9:16</button><button type="button" data-s="wide">Wide 16:9</button><button type="button" data-s="square">Square 1:1</button><button type="button" data-s="feed">Feed 4:5</button></div><div class="row" id="${id}O" style="display:none;gap:10px;flex-wrap:wrap;margin-top:8px"><label class="small muted" style="display:grid;gap:3px">Video art style<select class="input" data-v="style">${VID_STYLES.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" style="display:grid;gap:3px">Scene<select class="input" data-v="scene">${VID_SCENES.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" style="display:grid;gap:3px">Music<select class="input" data-v="genre">${VID_MUSIC.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" data-vl="len" style="display:grid;gap:3px">Length<select class="input" data-v="len"><option value="0">Auto (15 s)</option><option value="30">30 s</option><option value="45">45 s</option><option value="60">60 s</option></select></label><label class="small muted" data-vl="cta" style="display:grid;gap:3px">Ends with<input class="input" data-v="cta" maxlength="28" placeholder="Learn more" style="min-width:150px"></label></div><span class="hint" id="${id}H"></span></div>`;
+  return `<div class="field out-field"><span class="label">Format</span><div class="seg" id="${id}" role="group" aria-label="Format"><button type="button" data-o="standard">Image or carousel</button><button type="button" data-o="ad">Short video</button><button type="button" data-o="loop">Ambient loop</button></div><div class="seg" id="${id}T" role="group" aria-label="Video type" style="display:none!important;margin-top:8px"><button type="button" data-t="ad">Short video</button><button type="button" data-t="loop">Ambient loop</button></div> <div class="seg" id="${id}S" role="group" aria-label="Video shape" style="display:none;margin-top:8px"><button type="button" data-s="portrait">Portrait 9:16</button><button type="button" data-s="wide">Wide 16:9</button><button type="button" data-s="square">Square 1:1</button><button type="button" data-s="feed">Feed 4:5</button></div><div class="row" id="${id}O" style="display:none;gap:10px;flex-wrap:wrap;margin-top:8px"><label class="small muted" style="display:grid;gap:3px">Video art style<select class="input" data-v="style">${VID_STYLES.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" style="display:grid;gap:3px">Scene<select class="input" data-v="scene">${VID_SCENES.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" style="display:grid;gap:3px">Music<select class="input" data-v="genre">${VID_MUSIC.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" data-vl="voice" style="display:none;gap:3px">Voice-over<select class="input" data-v="voice"><option value="">Off</option><option value="woman">Woman</option><option value="man">Man</option><option value="story">Storyteller</option><option value="hype">Hype</option></select></label><label class="small muted" data-vl="len" style="display:grid;gap:3px">Length<select class="input" data-v="len"><option value="0">Auto (15 s)</option><option value="30">30 s</option><option value="45">45 s</option><option value="60">60 s</option></select></label><label class="small muted" data-vl="cta" style="display:grid;gap:3px">Ends with<input class="input" data-v="cta" maxlength="28" placeholder="Learn more" style="min-width:150px"></label></div><span class="hint" id="${id}H"></span></div>`;
 }
 function wireOutField(id, onChange) {
   const el = document.getElementById(id); if (!el) return;
@@ -4234,15 +4274,15 @@ function wireOutField(id, onChange) {
   const paint = () => {
     const m = outMode(), vid = m === 'ad' || m === 'loop';
     $$('[data-o]', el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.o === 'standard' ? !vid : b.dataset.o === m)));
-    const h = document.getElementById(id + 'H'); if (h) h.textContent = m === 'ad' ? `One video per post: two new pictures drawn for it (no words on them), a script with timed lines, music, your logo, and your link at the end. ✦ ${quickVidCost(1)} credits a video.` : HINT[vid ? m : 'standard'];
+    const h = document.getElementById(id + 'H'); if (h) h.textContent = m === 'ad' ? `One video per post: two new pictures drawn for it (no words on them), a script with timed lines, music${(S.vopt && S.vopt.voice) ? ', a spoken voice-over' : ''}, your logo, and your link at the end. ✦ ${quickVidCost(1)} credits a video.` : HINT[vid ? m : 'standard'];
     { const scL = el.parentElement && el.parentElement.querySelector('[data-v="scene"]'); if (scL && scL.parentElement) scL.parentElement.style.display = m === 'ad' ? 'none' : 'grid'; } /* a short video is drawn from its own pictures, not a ready-made scene */
     const tg = document.getElementById(id + 'T'); if (tg) { tg.style.display = 'none'; $$('[data-t]', tg).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === m))); }
     const sg = document.getElementById(id + 'S');
     if (sg) { sg.style.display = vid ? 'inline-flex' : 'none'; $$('[data-s]', sg).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === (S.loopShape || 'portrait')))); }
     if (fm) { const fld = fm.closest('.field') || fm.parentElement; if (fld) fld.style.display = vid ? 'none' : ''; }
-    const og = document.getElementById(id + 'O'); if (og) { og.style.display = vid ? 'flex' : 'none'; const ln = og.querySelector('[data-vl="len"]'), ct = og.querySelector('[data-vl="cta"]'); if (ln) ln.style.display = m === 'loop' ? 'grid' : 'none'; if (ct) ct.style.display = m === 'ad' ? 'grid' : 'none'; if (S.vopt.style === undefined || S.vopt._sb !== S.brand) { try { S.vopt.style = localStorage.getItem(vidStyleKey()) || ''; } catch (e) { S.vopt.style = ''; } S.vopt._sb = S.brand; } $$('[data-v]', og).forEach((x) => { const k = x.dataset.v; x.value = String(S.vopt[k] == null ? '' : S.vopt[k]); }); }
+    const og = document.getElementById(id + 'O'); if (og) { og.style.display = vid ? 'flex' : 'none'; const ln = og.querySelector('[data-vl="len"]'), ct = og.querySelector('[data-vl="cta"]'); if (ln) ln.style.display = m === 'loop' ? 'grid' : 'none'; const vo = og.querySelector('[data-vl="voice"]'); if (vo) vo.style.display = m === 'ad' ? 'grid' : 'none'; if (ct) ct.style.display = m === 'ad' ? 'grid' : 'none'; if (S.vopt.style === undefined || S.vopt._sb !== S.brand) { try { S.vopt.style = localStorage.getItem(vidStyleKey()) || ''; } catch (e) { S.vopt.style = ''; } S.vopt._sb = S.brand; } $$('[data-v]', og).forEach((x) => { const k = x.dataset.v; x.value = String(S.vopt[k] == null ? '' : S.vopt[k]); }); }
   };
-  { const og0 = document.getElementById(id + 'O'); if (og0) $$('[data-v]', og0).forEach((x) => { x.onchange = x.oninput = () => { const k = x.dataset.v; S.vopt[k] = k === 'len' ? (+x.value || 0) : x.value; if (k === 'style') { try { localStorage.setItem(vidStyleKey(), x.value); } catch (e) {} } }; }); }
+  { const og0 = document.getElementById(id + 'O'); if (og0) $$('[data-v]', og0).forEach((x) => { x.onchange = x.oninput = () => { const k = x.dataset.v; S.vopt[k] = k === 'len' ? (+x.value || 0) : x.value; if (k === 'voice') { paint(); if (onChange) onChange(); } if (k === 'style') { try { localStorage.setItem(vidStyleKey(), x.value); } catch (e) {} } }; }); }
   const sgEl = document.getElementById(id + 'S');
   if (sgEl) $$('[data-s]', sgEl).forEach((b) => b.onclick = () => { S.loopShape = b.dataset.s; S.shapePicked = true; paint(); if (onChange) onChange(); });
   const tgEl = document.getElementById(id + 'T');
