@@ -1836,7 +1836,7 @@ function dirMakePlan(){
  var sig=A.beats.join('|')+'#'+photos+(port?'p':'w')+'#'+(A.name||'');
  if(DIR.plan&&DIR.key===sig)return DIR.plan;
  var seed=(hashStr(sig)^((Date.now()&0x7fffffff)))>>>0,r=mkRnd(seed);
- var pool=photos?['bleed','split','letter','bleed','letter','split']:['poster','stack','letter','bars','poster','stack'];
+ var pool=photos?(H>VW*1.2?['bleed','letter','bleed','letter']:['bleed','split','letter','bleed','letter','split']):['poster','stack','letter','bars','poster','stack'];
  var layouts=[],last='',used={};
  for(var i=0;i<n;i++){
   var opts=dShuffle(r,pool).filter(function(k){return k!==last});
@@ -1987,14 +1987,15 @@ function dText(c,txt,hls,box,o){
      else if(TS==='underline'){c.fillStyle=o.acc;dRR(c,-pw/2*gp,sz*.44,pw*gp,Math.max(3,sz*.11),sz*.05);c.fill();c.fillStyle=o.color;if(o.shadow){c.shadowColor='rgba(0,0,0,.65)';c.shadowBlur=14;c.shadowOffsetY=3}}
      else if(TS==='outline'){c.strokeStyle=o.acc;c.lineWidth=Math.max(2,sz*.075);c.lineJoin='round';c.textAlign='center';c.strokeText(shown,0,0);c.fillStyle='rgba(0,0,0,0)'}
      else if(TS==='glow'){c.shadowColor=o.acc;c.shadowBlur=sz*.7;c.fillStyle=o.acc}
-     else{c.fillStyle=o.acc;if(o.shadow&&TS!=='boxed'){c.shadowColor='rgba(0,0,0,.65)';c.shadowBlur=14;c.shadowOffsetY=3}}}
-    else{c.fillStyle=o.color;if(TS==='glow'){c.shadowColor=o.acc;c.shadowBlur=sz*.4}else if(o.shadow&&TS!=='boxed'){c.shadowColor='rgba(0,0,0,.65)';c.shadowBlur=14;c.shadowOffsetY=3}}
+     else{c.fillStyle=(TS==='boxed'&&dLum(o.acc)<.35)?'#ffd84a':o.acc;if(o.shadow&&TS!=='boxed'){c.shadowColor='rgba(0,0,0,.65)';c.shadowBlur=14;c.shadowOffsetY=3}}}
+    else{c.fillStyle=TS==='boxed'?'#ffffff':o.color; /* 2026-12-08: words in a dark box are always light (dark ink on an accent panel vanished) */if(TS==='glow'){c.shadowColor=o.acc;c.shadowBlur=sz*.4}else if(o.shadow&&TS!=='boxed'){c.shadowColor='rgba(0,0,0,.65)';c.shadowBlur=14;c.shadowOffsetY=3}}
     c.textAlign='center';c.fillText(shown,0,0);c.restore()}
    xx+=wd.w+sp2;k++})});
  if(window.__qa&&lines.length){var qx=o.align==='left'?box.x:o.align==='right'?box.x+box.w-bw:box.x+box.w/2-bw/2;window.__qa.push({k:'text',x0:qx,y0:y0-lh/2,x1:qx+bw,y1:y0-lh/2+tot,size:sz})}
  return{w:bw,h:tot,y0:y0,lh:lh,lines:lines.length,size:sz};
 }
 function dRR(c,x,y,w,h,r){adRR(c,x,y,w,h,r)}
+function dLum(h){var m=/^#?([0-9a-f]{6})$/i.exec(String(h||''));if(!m)return 1;var n=parseInt(m[1],16);return((n>>16&255)*.299+(n>>8&255)*.587+(n&255)*.114)/255}
 
 /* ---------- the layouts ---------- */
 function dirBeat(c,x,w,i,u,slot,P,B,photo,acc,dark,fam,txt,hl,port,tt){
@@ -2007,7 +2008,7 @@ function dirBeat(c,x,w,i,u,slot,P,B,photo,acc,dark,fam,txt,hl,port,tt){
   if(photo){dCover(c,photo,x,0,w,H,1.08+.12*(u/slot),B.side*(u/slot-.5),.2*Math.sin(u))}else dBg(c,x,w,P,tt,acc,dark);
   var g=c.createLinearGradient(0,H*(B.pos==='top'?0:.4),0,H*(B.pos==='top'?.6:1));if(B.pos==='top'){g.addColorStop(0,'rgba(0,0,0,.78)');g.addColorStop(1,'rgba(0,0,0,0)')}else{g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.82)')}
   c.fillStyle=g;c.fillRect(x,0,w,H);
-  var by=B.pos==='top'?H*.08:B.pos==='mid'?H*.3:H*(port?.42:.52);
+  var by=B.pos==='top'?H*(port?.14:.08):B.pos==='mid'?H*.3:H*(port?.42:.52);
   if(B.pos==='mid')dScrim(c,x,w,by,H*(port?.28:.34),.55);
   var m=T({x:x+w*.07,y:by,w:w*.86,h:H*(port?.28:.34)},{size:sizeBig,align:B.side<0?'left':'center',valign:B.pos==='top'?'top':B.pos==='mid'?'mid':'bottom'});
   var rw=Math.min(m.w,w*.5)*dEase((u-.3)/.5);c.fillStyle=acc;if(m.lines)c.fillRect(B.side<0?x+w*.07:x+w/2-rw/2,m.y0-m.lh/2+m.h+m.lh*.12,rw,Math.max(4,sizeBig*.05));break}
@@ -2057,8 +2058,8 @@ function dirBeat(c,x,w,i,u,slot,P,B,photo,acc,dark,fam,txt,hl,port,tt){
   if(photo)dCover(c,photo,x,0,w,H,1.1+.14*(u/slot),-B.side*(u/slot-.5),0);else dBg(c,x,w,P,tt,acc,dark);
   var bar=H*(port?.1:.13)*dEase(u/.5);c.fillStyle='#000';c.fillRect(x,0,w,bar);c.fillRect(x,H-bar,w,bar);
   var gg=c.createLinearGradient(0,H*.55,0,H-bar);gg.addColorStop(0,'rgba(0,0,0,0)');gg.addColorStop(1,'rgba(0,0,0,.7)');c.fillStyle=gg;c.fillRect(x,H*.55,w,H*.45-bar);
-  dScrim(c,x,w,H*(port?.4:.6),H*(port?.3:.24),.62);
-  T({x:x+w*.1,y:H*(port?.4:.6),w:w*.8,h:H*(port?.3:.24)},{size:Math.round(sizeMid*.92),align:'center',valign:'bottom',stag:.13});break}
+  var ly=(port&&photo)?H*.15:H*(port?.4:.6),lh2=H*(port?.26:.24);dScrim(c,x,w,ly,lh2,.62);
+  T({x:x+w*.1,y:ly,w:w*.8,h:lh2},{size:Math.round(sizeMid*.92),align:'center',valign:(port&&photo)?'top':'bottom',stag:.13});break}
  default:{ /* bars: animated bands, text on top (no photo) */
   if(VLC&&VLC.bgUser)dBg(c,x,w,P,tt,acc,dark);else{c.fillStyle='#08080c';c.fillRect(x,0,w,H)}for(var s3=0;s3<6;s3++){var bw3=H*.07,by3=((tt*40*(s3%2?1:-1)+s3*H*.2)%(H*1.3))-H*.15;c.fillStyle=dirTint(acc,s3%2?.18:.1);c.fillRect(x,by3,w,bw3)}
   T({x:x+w*.08,y:H*.2,w:w*.84,h:H*.6},{size:sizeBig,align:'center',valign:'mid'});}
@@ -2221,11 +2222,13 @@ function vthFor(P){
 /* 2026-12-08: with a real picture the picture IS the scene: full frame, cinema bars or a clean split. Never the picture
    in a small frame (circle, card, polaroid) over a blurred copy of itself. */
 var PIC_LAYS=['bleed','letter','split'];
+/* tall videos: a split cuts a tall picture in half (legs only), so full frame or cinema bars only */
+function picLays(){return H>VW*1.2?['bleed','letter']:PIC_LAYS}
 function vthApply(P){
  var th=vthFor(P);if(P._thApplied===th.id)return th;
- var r=mkRnd((P.seed^hashStr(th.id))>>>0),pics=(BI.slides||[]).length>0,lays=th.lays.filter(function(l){return pics?PIC_LAYS.indexOf(l)>-1:['poster','stack','bars'].indexOf(l)>-1});
- if(!lays.length)lays=pics?PIC_LAYS.slice():['poster','stack','bars'];
- var last='',seen={},usedL={},extraFx=['none','particles','leak','grain','bokeh','scan'];P.beats.forEach(function(B,i){var ALLL=pics?PIC_LAYS:['poster','stack','bars'],fresh=lays.filter(function(l){return!usedL[l]&&l!==last}),fresh2=ALLL.filter(function(l){return!usedL[l]&&l!==last}),opts=fresh.length?fresh:fresh2.length?fresh2:lays.filter(function(l){return l!==last});var l=opts.length?dPick(r,opts):lays[0];B.lay=l;last=l;usedL[l]=1;B.tr=dPick(r,th.trs);B.bgv=th.bgs[i%th.bgs.length];B.fxv=th.fxs[(i+Math.floor(r()*th.fxs.length))%th.fxs.length];
+ var r=mkRnd((P.seed^hashStr(th.id))>>>0),pics=(BI.slides||[]).length>0,lays=th.lays.filter(function(l){return pics?picLays().indexOf(l)>-1:['poster','stack','bars'].indexOf(l)>-1});
+ if(!lays.length)lays=pics?picLays().slice():['poster','stack','bars'];
+ var last='',seen={},usedL={},extraFx=['none','particles','leak','grain','bokeh','scan'];P.beats.forEach(function(B,i){var ALLL=pics?picLays():['poster','stack','bars'],fresh=lays.filter(function(l){return!usedL[l]&&l!==last}),fresh2=ALLL.filter(function(l){return!usedL[l]&&l!==last}),opts=fresh.length?fresh:fresh2.length?fresh2:lays.filter(function(l){return l!==last});var l=opts.length?dPick(r,opts):lays[0];B.lay=l;last=l;usedL[l]=1;if(pics&&H>VW*1.2&&i>0)B.pos='top';B.tr=dPick(r,th.trs);B.bgv=th.bgs[i%th.bgs.length];B.fxv=th.fxs[(i+Math.floor(r()*th.fxs.length))%th.fxs.length];
   /* no two scenes alike: change the arrival, then the effect, before repeating a scene */
   for(var t=0;t<8&&seen[[B.lay,B.tr,B.bgv,B.fxv].join()];t++){if(t<3)B.tr=dPick(r,th.trs.concat(['slide','zoom','wipe']));else if(t<6)B.fxv=dPick(r,th.fxs.concat(extraFx));else B.lay=dPick(r,lays)}
   seen[[B.lay,B.tr,B.bgv,B.fxv].join()]=1});
@@ -2386,7 +2389,7 @@ function vlRand(k,exclude){var a=VL_OPTS[k].map(function(p){return p[0]}).filter
 $('vlScene').addEventListener('change',function(){vlPaint();vlJump()});
 $('vlRoll').addEventListener('click',function(){
  var sc=$('vlScene').value;if(sc==='all'||!BI.ad)return;var v=vlState(),i=+sc,P=dirMakePlan(),B=P.beats[i]||{},cur=vlBeat(i,B,!!(BI.slides&&BI.slides.length)),pics=BI.slides&&BI.slides.length;
- var lays=VL_OPTS.lay.map(function(p){return p[0]}).filter(function(x){return x!=='auto'&&x!==cur.lay&&(pics?PIC_LAYS.indexOf(x)>-1:['poster','stack','letter','bars'].indexOf(x)>-1)});
+ var lays=VL_OPTS.lay.map(function(p){return p[0]}).filter(function(x){return x!=='auto'&&x!==cur.lay&&(pics?picLays().indexOf(x)>-1:['poster','stack','letter','bars'].indexOf(x)>-1)});
  v.sc[i]=Object.assign({},v.sc[i]||{},{lay:lays[Math.floor(Math.random()*lays.length)],tr:vlRand('tr',cur.tr),bg:vlRand('bg',cur.bg),fx:vlRand('fx',cur.fx)});
  vlPaint();vlJump();
 });
