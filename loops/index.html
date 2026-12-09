@@ -1783,7 +1783,7 @@ window.drawBrand=function(c,p,t){
  if(!BI.on)return;var b=S.bk,m=VW*.045,tp=VW<W-1?H*.07:m,im,aw,ah,x,y;
  var tpl=_tplActive||{};var elapsed=t||0;
  /* mascot with entrance + real movement: hops, squash and stretch, tilt about the feet, bendy strips, a shadow that follows the hop */
- if(b.masc&&BI.masc){im=BI.masc;ah=H*((window.adOn&&adOn()&&VW/H<1.1)?Math.min(b.mascSize||.4,.25):(b.mascSize||.4));aw=ah*im.width/im.height;if(aw>VW*.55){aw=VW*.55;ah=aw*im.height/im.width}
+ if(b.masc&&BI.masc){im=BI.masc;{var PZ2=BI.poses||{},pks=['idle','wave','point','think','cheer'].filter(function(k){return PZ2[k]});if(pks.length)im=PZ2[pks[Math.floor((t||0)/3.2)%pks.length]]} /* pose pack: a new pose every few seconds */ah=H*((window.adOn&&adOn()&&VW/H<1.1)?Math.min(b.mascSize||.4,.25):(b.mascSize||.4));aw=ah*im.width/im.height;if(aw>VW*.55){aw=VW*.55;ah=aw*im.height/im.width}
   var anim=(MANIM[b.mascAnim]||MANIM.bob)(elapsed);
   var ment=(ENTRANCES[tpl.mascEnt]||ENTRANCES.cut)(elapsed);
   x=b.mascSide==='l'?VX+m:VX+VW-m-aw;y=H-ah-H*.03+ment.dy;
@@ -2149,6 +2149,12 @@ window.drawBrand=function(c,p,t){
  var P=dirMakePlan(),L=S.loop,tt=wrap(t||0,L);
  var nb=BI.ad.beats.length,bodyL=L-Math.min(3.2,L*.25),sl0=bodyL/nb,bi=Math.min(nb-1,Math.floor(Math.min(tt,bodyL-.001)/sl0));if(tt<bodyL&&vlPick(bi,'masc')==='off')return;
  {var mzc=vlMz(P,bi),mzp=bi>0?vlMz(P,bi-1):mzc,mzf=tt<bodyL?mzp+(mzc-mzp)*dEase((tt-bi*sl0)/.45):(bi>=0?vlMz(P,nb-1):1);ah*=mzf;aw*=mzf}
+ /* 2026-12-08 pose pack: with drawn poses the mascot acts out each scene (waves in, points at the words, thinks,
+    cheers at the end, jumps when it hops) instead of one still picture moving about */
+ {var pz=BI.poses||{};if(pz.idle||pz.wave||pz.point){var ca=null;(P.acts||[]).forEach(function(sg){if(tt>=sg.t0&&tt<=sg.t1)ca=sg});
+  var pk=ca?({hop:'jump',run:'jump',pop:'jump',cheer:'cheer',peekin:'wave'}[ca.type]||''):'';
+  if(!pk)pk=tt>=bodyL?'cheer':['wave','point','think','point','idle','cheer'][bi%6];
+  var pim=pz[pk]||pz.idle||pz.point||pz.wave;if(pim){im=pim;ah*=1.18;aw=ah*im.width/im.height;if(aw>VW*.5){aw=VW*.5;ah=aw*im.height/im.width}}}}
  var st=dirMasc(P,tt,VX,VW,ah,aw);
  if(st.a<=0)return;
  c.save();c.globalAlpha=st.a;
@@ -2571,7 +2577,7 @@ if(EMB){
   };
   BI.lines=(m.lines||[]).filter(Boolean).slice(0,3);BI.ad=m.ad&&m.ad.beats&&m.ad.beats.length?m.ad:null;voxLoad(BI.ad&&BI.ad.voice);var sl=(m.slides||[]).slice(0,4),loaded=[],sdone=0;
   var sfin=function(){if(++sdone<sl.length)return;BI.slides=loaded.filter(Boolean);if(BI.ad&&!m.recipe){S.bk.ad=true;S.bk.msg=false;S.bk.post=false;S.words='';$('words').value=''}if(BI.slides.length&&!m.recipe&&!BI.ad){S.bk.post=true;S.bk.msg=false;S.words='';$('words').value=''}fin2()};
-  var fin2=function(){if(BI.ad&&!m.recipe){S.bk.ad=true;S.bk.msg=false;S.bk.post=false;S.words='';$('words').value=''}loadImg(A.logo,function(i){BI.logo=i;fin()});loadImg(A.mascot,function(i){BI.masc=i;fin()})};
+  var fin2=function(){if(BI.ad&&!m.recipe){S.bk.ad=true;S.bk.msg=false;S.bk.post=false;S.words='';$('words').value=''}loadImg(A.logo,function(i){BI.logo=i;fin()});loadImg(A.mascot,function(i){BI.masc=i;fin()});BI.poses={};var PZ=A.poses||{};Object.keys(PZ).forEach(function(k){if(/^(idle|wave|point|cheer|think|jump)$/.test(k)&&PZ[k])loadImg(PZ[k],function(i){if(i)BI.poses[k]=i})})};
   if(!sl.length){fin2()}else sl.forEach(function(u,k){loadImg(u,function(i){loaded[k]=i;sfin()})});
   return;
  });

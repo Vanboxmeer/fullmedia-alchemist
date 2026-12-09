@@ -2441,7 +2441,7 @@ function wireFmtField(field, get, set) {
 const QUICK_FMT = 'carousel3', QUICK_MAX = 4;
 /* 2026-12-07: Image or carousel is always the starting choice; video is picked on purpose and never remembered (an old saved choice is cleared) */
 function quickKind() { try { localStorage.removeItem('fa-quick-kind:' + S.brand); } catch (e) {} return S._qkind === 'loop' ? 'loop' : 'pictures'; }
-function quickVidCost(n) { return slidesOf(n, 'carousel2') * MODEL_MULT[curModel()] + (picturesOn() ? SCENE_CREDITS * slidesOf(n, 'carousel2') : 0) + n + ((S.vopt && S.vopt.voice) ? n : 0); }
+function quickVidCost(n) { voiceLoad(); return slidesOf(n, 'carousel2') * MODEL_MULT[curModel()] + (picturesOn() ? SCENE_CREDITS * slidesOf(n, 'carousel2') : 0) + n + voiceCost() * n; }
 function quickShape() { try { const v = localStorage.getItem('fa-quick-shape:' + S.brand); return LOOP_SHAPES[v] ? v : 'portrait'; } catch (e) { return 'portrait'; } }
 function quickSet(k, v) { try { localStorage.setItem(k + ':' + S.brand, v); } catch (e) {} }
 function quickDaysText(n) { return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'; }
@@ -2455,13 +2455,15 @@ function paintQuick() {
   const draw = () => {
     const kind = quickKind(), shp = quickShape();
     body.innerHTML = `<div class="field" style="margin-bottom:10px"><div class="seg" id="qKind" role="group" aria-label="Post type"><button type="button" data-k="pictures" aria-pressed="${kind === 'pictures'}">Image or carousel</button><button type="button" data-k="loop" aria-pressed="${kind === 'loop'}">Short video</button></div>
-      <div class="seg" id="qShape" role="group" aria-label="Video shape" style="margin-top:8px;display:${kind === 'loop' ? 'inline-flex' : 'none'}">${Object.keys(LOOP_SHAPES).map((k) => `<button type="button" data-s="${k}" aria-pressed="${shp === k}">${LOOP_SHAPES[k]}</button>`).join('')}</div></div>
+      <div class="seg" id="qShape" role="group" aria-label="Video shape" style="margin-top:8px;display:${kind === 'loop' ? 'inline-flex' : 'none'}">${Object.keys(LOOP_SHAPES).map((k) => `<button type="button" data-s="${k}" aria-pressed="${shp === k}">${LOOP_SHAPES[k]}</button>`).join('')}</div>
+      <label class="small muted" style="display:${kind === 'loop' ? 'grid' : 'none'};gap:3px;margin-top:8px;max-width:340px">Voice-over<span class="row" style="gap:6px;flex-wrap:nowrap"><select class="input" id="qVoice">${voiceOptions((voiceLoad(), S.vopt.voice || ''))}</select><button type="button" class="btn btn-ghost btn-sm" id="qVoiceSet" title="Voice, tone, accent, pace, emotion and pronunciation">Settings</button></span></label></div>
       <div class="qc-act"><div class="stepper" id="qStep"><button type="button" id="qMinus" aria-label="Fewer posts">−</button><output id="qN">${n}</output><button type="button" id="qPlus" aria-label="More posts">+</button></div>
       <button type="button" class="btn btn-gold btn-lg" id="qGo">${icons.spark} Make ${n} ${kind === 'loop' ? 'video' : 'post'}${n === 1 ? '' : 's'}</button></div>
-      <p class="hint" style="margin-top:8px">${kind === 'loop' ? `Looks at your blog when you press it, then makes one short video (${LOOP_SHAPES[shp]}) for each of your newest posts: a script from the article, two new pictures drawn just for it, your logo and colours, and the link in the caption. ✦ ${quickVidCost(n)} credits. Nothing to type.` : `Looks at your blog when you press it, then makes one 3-image post for each of your newest posts (last 60 days only). ✦ ${costOf(n, QUICK_FMT)} credits. Nothing to type.`}</p>
+      <p class="hint" style="margin-top:8px">${kind === 'loop' ? `Looks at your blog when you press it, then makes one short video (${LOOP_SHAPES[shp]}) for each of your newest posts: a script from the article, two new pictures drawn just for it${(S.vopt && S.vopt.voice) ? ', a spoken voice-over' : ''}, your logo and colours, and the link in the caption. ✦ ${quickVidCost(n)} credits. Nothing to type.` : `Looks at your blog when you press it, then makes one 3-image post for each of your newest posts (last 60 days only). ✦ ${costOf(n, QUICK_FMT)} credits. Nothing to type.`}</p>
       <div id="qNone"></div>`;
     $$('#qKind [data-k]').forEach((b) => b.onclick = () => { S._qkind = b.dataset.k === 'loop' ? 'loop' : 'pictures'; draw(); });
     $$('#qShape [data-s]').forEach((b) => b.onclick = () => { quickSet('fa-quick-shape', b.dataset.s); draw(); });
+    { const qv = $('#qVoice'); if (qv) qv.onchange = () => { voiceLoad(); S.vopt.voice = qv.value; voiceStore(); draw(); }; const qs = $('#qVoiceSet'); if (qs) qs.onclick = () => openVoiceSheet(draw); }
     $('#qMinus').onclick = () => { if (n > 1) { n--; quickSaveN(n); draw(); } };
     $('#qPlus').onclick = () => { if (n < QUICK_MAX) { n++; quickSaveN(n); draw(); } };
     $('#qGo').onclick = () => { quickSaveN(n); blogFromForm(n); };
@@ -3145,7 +3147,7 @@ function postCardHtml(p, i) {
   const seal = !fin && isSealed(p);
   const vidOnly = !!loopOf(p) && (!media.length || !!loopOf(p).own); /* 2026-12-08: a quick video post shows its video, not its picture cards */ /* 2026-12-05: a video post has no picture, so no empty picture box above it */
   return `<article class="card post${isDueSoon(p) ? ' is-due' : ''}${fin ? ' finishing' : ''}${seal ? ' sealed' : ''}" data-sku="${esc(p.sku)}" style="animation-delay:${Math.min(i, 8) * 60}ms"${fin ? ' aria-busy="true"' : ''}>
-    ${seal && !media.length ? sealVeilHtml(p, i) : ''}
+    ${seal && (!media.length || vidOnly) ? sealVeilHtml(p, i) : ''}
     ${vidOnly && !fin ? '' : `<div class="media${vidOnly ? ' vid' : ''}" data-idx="0">
       ${seal && media.length ? sealVeilHtml(p, i) : ''}
       ${fin ? finVeilHtml(p) : ''}
@@ -3948,6 +3950,8 @@ async function cloudSaveVideo(sku) {
 }
 function saveLoopPlan(skus, shape, extra) { try { const m = lmMap(); skus.forEach((k) => { m[k] = Object.assign({}, m[k] || {}, { shape }, extra || {}); }); localStorage.setItem(LM_KEY, JSON.stringify(m)); } catch (e) {} skus.forEach(pushLoopPlan); }
 function saveLoopRecipe(sku, recipe) { try { const m = lmMap(); m[sku] = Object.assign({}, m[sku] || {}, { shape: (recipe && recipe.shape) || (m[sku] && m[sku].shape) || 'wide', recipe, at: Date.now() }); localStorage.setItem(LM_KEY, JSON.stringify(m)); } catch (e) {} }
+/* the brand's pictures are drawn with its character in them (so a video needs no second copy on top) */
+function charInPictures() { const ds = (S.brandData && S.brandData.design_system) || {}; const v = (ds.character || {}).variations; return !!v && v !== 'off' && !!(ds.mascot_url || (S.brandData && S.brandData.character_asset_url)); }
 async function loopAssets() {
   const bd = S.brandData || {}, ds = bd.design_system || {}, fonts = ds.fonts || {};
   const logo = ds.logo_url || bd.logo_url || '';
@@ -3956,17 +3960,67 @@ async function loopAssets() {
     if (!u) return '';
     try { const r = await fetch(u, { mode: 'cors' }); if (!r.ok) return ''; const b = await r.blob(); if (b.size > 4e6) return ''; return await new Promise((res) => { const f = new FileReader(); f.onload = () => res(String(f.result)); f.onerror = () => res(''); f.readAsDataURL(b); }); } catch (e) { return ''; }
   };
-  const [lg, mc] = await Promise.all([toData(logo), toData(ch)]);
-  return { logo: lg, mascot: mc, font: String(fonts.display || fonts.heading || '').replace(/[^A-Za-z0-9 ]/g, '').trim() };
+  const pz = ds.poses || {}, pk = ['idle', 'wave', 'point', 'cheer', 'think', 'jump'].filter((k) => typeof pz[k] === 'string' && pz[k] && (!pz._ref || pz._ref === ch || !ch));
+  const [lg, mc, ...pd] = await Promise.all([toData(logo), toData(ch), ...pk.map((k) => toData(pz[k]))]);
+  const poses = {}; pk.forEach((k, i) => { if (pd[i]) poses[k] = pd[i]; });
+  return { logo: lg, mascot: mc, poses, font: String(fonts.display || fonts.heading || '').replace(/[^A-Za-z0-9 ]/g, '').trim() };
 }
 /* 2026-12-08: the voice-over clips of a video, kept on this device with the video studio's other sound */
 function voiceDb(fn) { return new Promise((res) => { try { const r = indexedDB.open('alchemist-loops', 1); r.onupgradeneeded = () => { const d = r.result; ['audio', 'video'].forEach((n) => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: 'id' }); }); }; r.onsuccess = () => { try { fn(r.result, res); } catch (e) { res(null); } }; r.onerror = () => res(null); } catch (e) { res(null); } }); }
 function voiceSave(sku, clips) { return voiceDb((db, res) => { const t = db.transaction('audio', 'readwrite'); t.objectStore('audio').put({ id: 'voice:' + sku, sku, clips, at: Date.now() }); t.oncomplete = () => res(true); t.onerror = () => res(null); }); }
 function voiceGet(sku) { return voiceDb((db, res) => { const q = db.transaction('audio', 'readonly').objectStore('audio').get('voice:' + sku); q.onsuccess = () => res((q.result && q.result.clips) || null); q.onerror = () => res(null); }); }
 async function voiceDur(clips) { try { const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext; const oc = new OC(1, 1, 44100); let mx = 0; for (const d of clips) { if (!d) continue; const ab = await (await fetch(d)).arrayBuffer(); const b = await oc.decodeAudioData(ab); mx = Math.max(mx, b.duration); } return mx; } catch (e) { return 0; } }
+/* 2026-12-09 voice-over v2: real-sounding voices with voice, tone, accent, pace, emotion and "say it like" controls,
+   saved per brand on this device, with a free preview. */
+var VOICES = [['marin', 'Marin · warm woman'], ['cedar', 'Cedar · warm man'], ['coral', 'Coral · bright, friendly woman'], ['nova', 'Nova · upbeat young woman'], ['shimmer', 'Shimmer · soft, calm woman'], ['sage', 'Sage · gentle, thoughtful woman'], ['ash', 'Ash · confident young man'], ['echo', 'Echo · clear, steady man'], ['onyx', 'Onyx · deep man'], ['ballad', 'Ballad · expressive man'], ['verse', 'Verse · relaxed storyteller'], ['fable', 'Fable · warm narrator']];
+var VTONES = [['friendly', 'Friendly'], ['excited', 'Excited'], ['calm', 'Calm'], ['confident', 'Confident'], ['playful', 'Playful'], ['serious', 'Serious'], ['luxury', 'Smooth & premium'], ['documentary', 'Documentary'], ['storyteller', 'Storyteller']];
+var VACCENTS = [['', 'Natural (no set accent)'], ['us', 'American'], ['uk', 'British'], ['au', 'Australian'], ['ca', 'Canadian'], ['ie', 'Irish'], ['sco', 'Scottish'], ['nz', 'New Zealand'], ['za', 'South African'], ['in', 'Indian'], ['ng', 'Nigerian'], ['jm', 'Jamaican'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'], ['it', 'Italian'], ['br', 'Brazilian']];
+var VOICE_STUDIO = null; /* studio voices, when the server has them */
+var VOLD = { woman: 'marin', man: 'cedar', story: 'fable', hype: 'ash' };
+function vsKey() { return 'fa-voice:' + (S.brand || ''); }
+function voiceLoad() { S.vopt = S.vopt || {}; if (S.vopt._vb === S.brand) return; S.vopt._vb = S.brand; let v = {}; try { v = JSON.parse(localStorage.getItem(vsKey()) || '{}') || {}; } catch (e) {} Object.assign(S.vopt, { voice: VOLD[v.voice] || v.voice || '', vtone: v.vtone || 'friendly', vaccent: v.vaccent || '', vpace: v.vpace || 'normal', vemo: v.vemo == null ? 1 : +v.vemo, vsay: v.vsay || '' }); }
+function voiceStore() { const o = S.vopt || {}; try { localStorage.setItem(vsKey(), JSON.stringify({ voice: o.voice || '', vtone: o.vtone, vaccent: o.vaccent, vpace: o.vpace, vemo: o.vemo, vsay: o.vsay })); } catch (e) {} }
+function voiceIsStudio() { return /^el:/.test((S.vopt && S.vopt.voice) || ''); }
+function voiceCost() { return (S.vopt && S.vopt.voice) ? (voiceIsStudio() ? 2 : 1) : 0; }
+function voiceSayList() { return String((S.vopt && S.vopt.vsay) || '').split(/[;\n]+/).map((x) => x.split(/\s*=\s*/)).filter((x) => x.length === 2 && x[0].trim() && x[1].trim()).map((x) => ({ w: x[0].trim().slice(0, 40), say: x[1].trim().slice(0, 60) })).slice(0, 20); }
+function voiceParams() { const o = S.vopt || {}; return { voice: o.voice, tone: o.vtone, accent: o.vaccent, pace: o.vpace, emotion: o.vemo, say: voiceSayList() }; }
+function voiceOptions(sel) { const list = VOICES.concat(VOICE_STUDIO || []); return [['', 'Off']].concat(list).map((o) => `<option value="${esc(o[0])}"${(sel || '') === o[0] ? ' selected' : ''}>${esc(o[1])}</option>`).join(''); }
+async function voiceStudioList() { if (VOICE_STUDIO) return; try { const r = await api('video-voice', { body: { action: 'voices' } }); VOICE_STUDIO = (r.voices || []).filter((v) => v.studio).map((v) => [v.id, v.label]); } catch (e) { VOICE_STUDIO = []; } }
+function openVoiceSheet(onDone) {
+  voiceLoad(); const o = S.vopt;
+  const opt = (list, cur) => list.map((x) => `<option value="${esc(x[0])}"${String(cur) === String(x[0]) ? ' selected' : ''}>${esc(x[1])}</option>`).join('');
+  const sh = openSheet({ title: 'Voice-over', body: `<div class="stack" style="gap:12px">
+    <label class="small muted" style="display:grid;gap:4px">Voice<select class="input" id="vsVoice">${voiceOptions(o.voice || 'marin').replace('<option value="">Off</option>', '')}</select></label>
+    <div class="row" style="gap:10px;flex-wrap:wrap">
+      <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Tone<select class="input" id="vsTone">${opt(VTONES, o.vtone)}</select></label>
+      <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Accent<select class="input" id="vsAccent">${opt(VACCENTS, o.vaccent)}</select></label>
+    </div>
+    <div class="row" style="gap:10px;flex-wrap:wrap">
+      <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Pace<select class="input" id="vsPace">${opt([['slow', 'A little slower'], ['normal', 'Natural'], ['fast', 'A little faster']], o.vpace)}</select></label>
+      <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Emotion<select class="input" id="vsEmo">${opt([['0', 'Subtle'], ['1', 'Natural'], ['2', 'Very expressive']], o.vemo)}</select></label>
+    </div>
+    <label class="small muted" style="display:grid;gap:4px">Say it like <span class="muted" style="font-weight:400">one per line, e.g. <i>SpinQuest = Spin Quest</i> or <i>UPM = U P M</i></span><textarea class="input" id="vsSay" rows="3" maxlength="600" placeholder="SpinQuest = Spin Quest">${esc(o.vsay || '')}</textarea></label>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn btn-ghost" id="vsPlay">▶ Hear it (free)</button><span class="small muted" id="vsNote">Each line is read in one natural take, then timed to its scene.</span></div>
+    <div class="msg"></div>
+    <div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn btn-gold" id="vsSave">Use this voice</button></div></div>` });
+  const el = sh.el, read = () => ({ voice: $('#vsVoice', el).value, vtone: $('#vsTone', el).value, vaccent: $('#vsAccent', el).value, vpace: $('#vsPace', el).value, vemo: +$('#vsEmo', el).value, vsay: $('#vsSay', el).value });
+  voiceStudioList().then(() => { const v = $('#vsVoice', el); if (v && VOICE_STUDIO && VOICE_STUDIO.length) { const cur = v.value; v.innerHTML = voiceOptions(cur).replace('<option value="">Off</option>', ''); } });
+  let au = null;
+  $('#vsPlay', el).onclick = async () => {
+    const b = $('#vsPlay', el); b.disabled = true; b.textContent = 'Making a sample…'; sh.msg('');
+    const keep = Object.assign({}, S.vopt); Object.assign(S.vopt, read());
+    try {
+      const line = `Hi! This is how ${S.brand} sounds in your videos. Every line is spoken as its scene appears.`;
+      const r = await api('video-voice', { body: Object.assign({ brand: S.brand, lines: [line], preview: true }, voiceParams()) });
+      if (au) au.pause(); au = new Audio(r.clips[0]); au.play().catch(() => {});
+    } catch (e) { if (e.status !== 401) sh.msg(e.message, 'err'); }
+    finally { Object.assign(S.vopt, keep, { _vb: keep._vb }); b.disabled = false; b.textContent = '▶ Hear it again (free)'; }
+  };
+  $('#vsSave', el).onclick = () => { if (au) au.pause(); Object.assign(S.vopt, read()); voiceStore(); sh.close(); if (onDone) onDone(); };
+}
 async function makeVoice(sku, beats) {
-  const voice = (S.vopt && S.vopt.voice) || ''; if (!voice || !beats || !beats.length) return false;
-  try { const r = await api('video-voice', { body: { brand: S.brand, sku, lines: beats, voice } }); if (r && r.clips && r.clips.length) { await voiceSave(sku, r.clips); return true; } }
+  voiceLoad(); const voice = S.vopt.voice || ''; if (!voice || !beats || !beats.length) return false;
+  try { const r = await api('video-voice', { body: Object.assign({ brand: S.brand, sku, lines: beats }, voiceParams()) }); if (r && r.clips && r.clips.length) { await voiceSave(sku, r.clips); return true; } }
   catch (e) { if (e && e.status === 401) throw e; toast('The voice-over could not be made: ' + (e.message || 'try again') + ' The video is made without it.', 'err', 8000); }
   return false;
 }
@@ -4208,7 +4262,7 @@ function _runLoopHidden(p) {
   const onMsg = (ev) => {
     if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
     const m = ev.data || {};
-    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } if (lm.own && slides.length && assets) assets.mascot = ''; /* 2026-12-08: the character is already drawn into its own pictures; never a second copy on top */ } const rc = null; /* 2026-12-08: a video drawn by the queue is always a fresh design, never a replay of an old saved one */ const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); const vc = isAd ? await voiceGet(p.sku) : null; if (vc && vc.length) { const md = await voiceDur(vc); if (md) dz.loop = Math.max(dz.loop, Math.min(60, Math.round(lm.beats.length * (md + .5) + 3.2))); } frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand, voice: vc || null } : null, recipe: rc, design: dz, auto: true }, location.origin); } });
+    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } if (lm.own && slides.length && assets && charInPictures()) { assets.mascot = ''; assets.poses = {}; } /* 2026-12-08: the character is already drawn into its own pictures; never a second copy on top */ } const rc = null; /* 2026-12-08: a video drawn by the queue is always a fresh design, never a replay of an old saved one */ const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); const vc = isAd ? await voiceGet(p.sku) : null; if (vc && vc.length) { const md = await voiceDur(vc); if (md) dz.loop = Math.max(dz.loop, Math.min(60, Math.round(lm.beats.length * (md + .5) + 3.2))); } frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand, voice: vc || null } : null, recipe: rc, design: dz, auto: true }, location.origin); } });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); if (m.recipe && m.recipe.ad && m.recipe.ad.beats && m.recipe.ad.beats.length) saveLoopPlan([p.sku], (m.recipe.shape || sh), { beats: m.recipe.ad.beats, hls: m.recipe.ad.hls || [], cta: m.recipe.ad.cta || lm.cta || '' }); }
     else if (m.type === 'loops-close') cleanup();
     else if (m.type === 'loops-recorded') { posterSet(p.sku, m.poster); toast('Video ready on this post.', 'ok'); cleanup(); nextVideoInQueue(p.sku); cloudSaveVideo(p.sku); }
@@ -4243,7 +4297,7 @@ function openLoopStudio(p, shapeIn, opts) {
   const onMsg = (ev) => {
     if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
     const m = ev.data || {};
-    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } if (lm.own && slides.length && assets) assets.mascot = ''; /* 2026-12-08: the character is already drawn into its own pictures; never a second copy on top */ } const rc = !opts.fresh && lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; /* Make it again = a fresh design; Edit keeps yours */ const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); const vc = isAd ? await voiceGet(p.sku) : null; if (vc && vc.length) { const md = await voiceDur(vc); if (md) dz.loop = Math.max(dz.loop, Math.min(60, Math.round(lm.beats.length * (md + .5) + 3.2))); } frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand, voice: vc || null } : null, recipe: rc, design: dz, auto: !!opts.auto }, location.origin); } });
+    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } if (lm.own && slides.length && assets && charInPictures()) { assets.mascot = ''; assets.poses = {}; } /* 2026-12-08: the character is already drawn into its own pictures; never a second copy on top */ } const rc = !opts.fresh && lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; /* Make it again = a fresh design; Edit keeps yours */ const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); const vc = isAd ? await voiceGet(p.sku) : null; if (vc && vc.length) { const md = await voiceDur(vc); if (md) dz.loop = Math.max(dz.loop, Math.min(60, Math.round(lm.beats.length * (md + .5) + 3.2))); } frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand, voice: vc || null } : null, recipe: rc, design: dz, auto: !!opts.auto }, location.origin); } });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); if (m.recipe && m.recipe.ad && m.recipe.ad.beats && m.recipe.ad.beats.length) saveLoopPlan([p.sku], (m.recipe.shape || sh), { beats: m.recipe.ad.beats, hls: m.recipe.ad.hls || [], cta: m.recipe.ad.cta || lm.cta || '' }); try { renderCampaign(); } catch (e) {} toast('Loop saved to this post.', 'ok'); }
     else if (m.type === 'loops-close') sheet.close();
     else if (m.type === 'loops-recorded') { posterSet(p.sku, m.poster); toast('Video ready on this post.', 'ok'); cloudSaveVideo(p.sku); setTimeout(() => { sheet.close(); repaintLoopBlocks(p.sku); try { renderCampaign(); } catch (e) {} nextVideoInQueue(p.sku); }, 1200); }
@@ -4261,7 +4315,7 @@ function vidStyleKey() { return 'fa-vstyle:' + (S.brand || ''); }
 const VID_MUSIC = [['', 'Auto (fits the scene)'], ['lofi', 'Lo-fi chill'], ['house', 'Chill house'], ['chill', 'Downtempo'], ['synth', 'Synthwave'], ['tropical', 'Tropical'], ['holiday', 'Cosy holiday'], ['ambient', 'Ambient, no drums'], ['none', 'No music']];
 S.vopt = S.vopt || { scene: '', genre: '', len: 0, cta: '', style: '' };
 function outFieldHtml(id) {
-  return `<div class="field out-field"><span class="label">Format</span><div class="seg" id="${id}" role="group" aria-label="Format"><button type="button" data-o="standard">Image or carousel</button><button type="button" data-o="ad">Short video</button><button type="button" data-o="loop">Ambient loop</button></div><div class="seg" id="${id}T" role="group" aria-label="Video type" style="display:none!important;margin-top:8px"><button type="button" data-t="ad">Short video</button><button type="button" data-t="loop">Ambient loop</button></div> <div class="seg" id="${id}S" role="group" aria-label="Video shape" style="display:none;margin-top:8px"><button type="button" data-s="portrait">Portrait 9:16</button><button type="button" data-s="wide">Wide 16:9</button><button type="button" data-s="square">Square 1:1</button><button type="button" data-s="feed">Feed 4:5</button></div><div class="row" id="${id}O" style="display:none;gap:10px;flex-wrap:wrap;margin-top:8px"><label class="small muted" style="display:grid;gap:3px">Video art style<select class="input" data-v="style">${VID_STYLES.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" style="display:grid;gap:3px">Scene<select class="input" data-v="scene">${VID_SCENES.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" style="display:grid;gap:3px">Music<select class="input" data-v="genre">${VID_MUSIC.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" data-vl="voice" style="display:none;gap:3px">Voice-over<select class="input" data-v="voice"><option value="">Off</option><option value="woman">Woman</option><option value="man">Man</option><option value="story">Storyteller</option><option value="hype">Hype</option></select></label><label class="small muted" data-vl="len" style="display:grid;gap:3px">Length<select class="input" data-v="len"><option value="0">Auto (15 s)</option><option value="30">30 s</option><option value="45">45 s</option><option value="60">60 s</option></select></label><label class="small muted" data-vl="cta" style="display:grid;gap:3px">Ends with<input class="input" data-v="cta" maxlength="28" placeholder="Learn more" style="min-width:150px"></label></div><span class="hint" id="${id}H"></span></div>`;
+  return `<div class="field out-field"><span class="label">Format</span><div class="seg" id="${id}" role="group" aria-label="Format"><button type="button" data-o="standard">Image or carousel</button><button type="button" data-o="ad">Short video</button><button type="button" data-o="loop">Ambient loop</button></div><div class="seg" id="${id}T" role="group" aria-label="Video type" style="display:none!important;margin-top:8px"><button type="button" data-t="ad">Short video</button><button type="button" data-t="loop">Ambient loop</button></div> <div class="seg" id="${id}S" role="group" aria-label="Video shape" style="display:none;margin-top:8px"><button type="button" data-s="portrait">Portrait 9:16</button><button type="button" data-s="wide">Wide 16:9</button><button type="button" data-s="square">Square 1:1</button><button type="button" data-s="feed">Feed 4:5</button></div><div class="row" id="${id}O" style="display:none;gap:10px;flex-wrap:wrap;margin-top:8px"><label class="small muted" style="display:grid;gap:3px">Video art style<select class="input" data-v="style">${VID_STYLES.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" style="display:grid;gap:3px">Scene<select class="input" data-v="scene">${VID_SCENES.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" style="display:grid;gap:3px">Music<select class="input" data-v="genre">${VID_MUSIC.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" data-vl="voice" style="display:none;gap:3px">Voice-over<span class="row" style="gap:6px;flex-wrap:nowrap"><select class="input" data-v="voice">${voiceOptions('')}</select><button type="button" class="btn btn-ghost btn-sm" data-voiceset title="Voice, tone, accent, pace, emotion and pronunciation">Settings</button></span></label><label class="small muted" data-vl="len" style="display:grid;gap:3px">Length<select class="input" data-v="len"><option value="0">Auto (15 s)</option><option value="30">30 s</option><option value="45">45 s</option><option value="60">60 s</option></select></label><label class="small muted" data-vl="cta" style="display:grid;gap:3px">Ends with<input class="input" data-v="cta" maxlength="28" placeholder="Learn more" style="min-width:150px"></label></div><span class="hint" id="${id}H"></span></div>`;
 }
 function wireOutField(id, onChange) {
   const el = document.getElementById(id); if (!el) return;
@@ -4280,9 +4334,9 @@ function wireOutField(id, onChange) {
     const sg = document.getElementById(id + 'S');
     if (sg) { sg.style.display = vid ? 'inline-flex' : 'none'; $$('[data-s]', sg).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === (S.loopShape || 'portrait')))); }
     if (fm) { const fld = fm.closest('.field') || fm.parentElement; if (fld) fld.style.display = vid ? 'none' : ''; }
-    const og = document.getElementById(id + 'O'); if (og) { og.style.display = vid ? 'flex' : 'none'; const ln = og.querySelector('[data-vl="len"]'), ct = og.querySelector('[data-vl="cta"]'); if (ln) ln.style.display = m === 'loop' ? 'grid' : 'none'; const vo = og.querySelector('[data-vl="voice"]'); if (vo) vo.style.display = m === 'ad' ? 'grid' : 'none'; if (ct) ct.style.display = m === 'ad' ? 'grid' : 'none'; if (S.vopt.style === undefined || S.vopt._sb !== S.brand) { try { S.vopt.style = localStorage.getItem(vidStyleKey()) || ''; } catch (e) { S.vopt.style = ''; } S.vopt._sb = S.brand; } $$('[data-v]', og).forEach((x) => { const k = x.dataset.v; x.value = String(S.vopt[k] == null ? '' : S.vopt[k]); }); }
+    const og = document.getElementById(id + 'O'); if (og) { og.style.display = vid ? 'flex' : 'none'; const ln = og.querySelector('[data-vl="len"]'), ct = og.querySelector('[data-vl="cta"]'); if (ln) ln.style.display = m === 'loop' ? 'grid' : 'none'; const vo = og.querySelector('[data-vl="voice"]'); if (vo) { vo.style.display = m === 'ad' ? 'grid' : 'none'; voiceLoad(); const vsel = vo.querySelector('select'); if (vsel && vsel.value !== (S.vopt.voice || '')) vsel.innerHTML = voiceOptions(S.vopt.voice || ''); const vb = vo.querySelector('[data-voiceset]'); if (vb) vb.onclick = (e) => { e.preventDefault(); openVoiceSheet(() => { paint(); if (onChange) onChange(); }); }; } if (ct) ct.style.display = m === 'ad' ? 'grid' : 'none'; if (S.vopt.style === undefined || S.vopt._sb !== S.brand) { try { S.vopt.style = localStorage.getItem(vidStyleKey()) || ''; } catch (e) { S.vopt.style = ''; } S.vopt._sb = S.brand; } $$('[data-v]', og).forEach((x) => { const k = x.dataset.v; x.value = String(S.vopt[k] == null ? '' : S.vopt[k]); }); }
   };
-  { const og0 = document.getElementById(id + 'O'); if (og0) $$('[data-v]', og0).forEach((x) => { x.onchange = x.oninput = () => { const k = x.dataset.v; S.vopt[k] = k === 'len' ? (+x.value || 0) : x.value; if (k === 'voice') { paint(); if (onChange) onChange(); } if (k === 'style') { try { localStorage.setItem(vidStyleKey(), x.value); } catch (e) {} } }; }); }
+  { const og0 = document.getElementById(id + 'O'); if (og0) $$('[data-v]', og0).forEach((x) => { x.onchange = x.oninput = () => { const k = x.dataset.v; S.vopt[k] = k === 'len' ? (+x.value || 0) : x.value; if (k === 'voice') { voiceStore(); paint(); if (onChange) onChange(); } if (k === 'style') { try { localStorage.setItem(vidStyleKey(), x.value); } catch (e) {} } }; }); }
   const sgEl = document.getElementById(id + 'S');
   if (sgEl) $$('[data-s]', sgEl).forEach((b) => b.onclick = () => { S.loopShape = b.dataset.s; S.shapePicked = true; paint(); if (onChange) onChange(); });
   const tgEl = document.getElementById(id + 'T');
@@ -7235,6 +7289,7 @@ async function openBrandSettings(openAdv = false, focus = '') {
         <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-ghost" id="bsMascotGo">Draw a mascot · 1 credit</button></div>
         <div id="bsMascotPrev" class="stack" style="display:none;gap:8px"><img id="bsMascotImg" alt="Your new mascot" style="width:180px;height:180px;object-fit:contain;border-radius:14px;background:var(--panel-2, rgba(127,127,127,.12))"><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="bsMascotUse">Use this one</button><button type="button" class="btn btn-ghost" id="bsMascotRedo">Redo · 1 credit</button></div></div>
       </div>
+      <div id="bsPoses" class="stack" style="margin:10px 0 4px;gap:8px;display:none"><span class="small muted">Mascot poses for videos: your character waving, pointing, thinking, cheering and jumping, so it acts in your videos instead of sliding about as one picture. Made once from your character, then used in every video for free.</span><div id="bsPoseGrid" style="display:flex;flex-wrap:wrap;gap:8px"></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-ghost btn-sm" id="bsPoseGo">Make pose pack · 6 credits</button></div></div>
       <span class="hint" id="bsAssetMsg">Keep as many as you like. When you make posts you choose which ones to use (all, some or none). Each post uses one logo and one character, and keeps the same logo on every slide.</span>
     </div>
     <fieldset class="field" style="border:1px solid var(--border,rgba(127,127,127,.18));border-radius:12px;padding:16px;margin:0">
@@ -7391,6 +7446,27 @@ async function openBrandSettings(openAdv = false, focus = '') {
       } catch (e) { if (e.status !== 401) s.msg(e.message, 'err'); }
       finally { btn.disabled = false; btn.textContent = label; }
     };
+    { /* 2026-12-08: mascot pose pack (video roadmap phase 4) */
+      const grid = $('#bsPoseGrid', el), pbtn = $('#bsPoseGo', el), pwrap = $('#bsPoses', el);
+      const paintP = () => {
+        const ds = (S.brandData && S.brandData.design_system) || {}, pz = ds.poses || {};
+        pwrap.style.display = (ds.mascot_url || (S.brandData && S.brandData.character_asset_url)) ? '' : 'none';
+        const ks = ['idle', 'wave', 'point', 'cheer', 'think', 'jump'].filter((k) => pz[k]);
+        grid.innerHTML = ks.map((k) => `<img src="${esc(pz[k])}" alt="Pose: ${k}" title="${k}" style="width:72px;height:72px;object-fit:contain;border-radius:10px;background:rgba(127,127,127,.12)">`).join('');
+        pbtn.textContent = ks.length ? 'Redraw pose pack · 6 credits' : 'Make pose pack · 6 credits';
+      };
+      paintP();
+      pbtn.onclick = async () => {
+        const lab = pbtn.textContent; pbtn.disabled = true; pbtn.textContent = 'Drawing 6 poses… about a minute';
+        try {
+          const r = await api('mascot-poses', { body: { brand: S.brand } });
+          S.brandData.design_system = Object.assign({}, S.brandData.design_system || {}, { poses: r.poses });
+          if (r.charged && S.brandData.subscription && S.brandData.subscription.credits_left != null) S.brandData.subscription.credits_left = Math.max(0, Number(S.brandData.subscription.credits_left) - r.charged);
+          s.msg(`${r.made} pose${r.made === 1 ? '' : 's'} ready${r.failed && r.failed.length ? ` (${r.failed.length} couldn’t be drawn and weren’t charged)` : ''}. Your videos use them from now on.`, 'ok');
+        } catch (e) { if (e.status !== 401) s.msg(e.message, 'err'); }
+        finally { pbtn.disabled = false; pbtn.textContent = lab; paintP(); }
+      };
+    }
     go.onclick = () => draw(go, 'Draw a mascot · 1 credit');
     redo.onclick = () => draw(redo, 'Redo · 1 credit');
     use.onclick = async () => {

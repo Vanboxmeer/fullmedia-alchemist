@@ -241,6 +241,18 @@ export const STATIC_POSTS: { slug: string; title: string }[] = [
   "title": "Marketing in thirty minutes a day for a solo founder"
  },
  {
+  "slug": "short-videos-from-your-blog-posts",
+  "title": "Short videos from your blog: what the Alchemist makes, and how"
+ },
+ {
+  "slug": "video-voice-over-that-sounds-like-a-person",
+  "title": "A voice-over that sounds like a person"
+ },
+ {
+  "slug": "mascot-pose-pack-for-videos",
+  "title": "Your mascot, acting in your videos"
+ },
+ {
   "slug": "creative-engine-upgrade",
   "title": "The creative engine, rewritten: posts that stop the scroll"
  },
