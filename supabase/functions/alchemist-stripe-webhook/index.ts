@@ -129,6 +129,25 @@ Deno.serve(async (req: Request) => {
         const { error } = await supabase.from('ar_credit_topups').upsert({ client_id: cid, credits, amount_cents: Number(session.amount_total), stripe_session_id: session.id }, { onConflict: 'stripe_session_id', ignoreDuplicates: true });
         if (error) console.error('alchemist-stripe-webhook: ar_credit_topups error', error);
       } else console.error('alchemist-stripe-webhook: reach_topup rejected', session.id);
+    } else if (session.metadata?.type === 'ccb_topup' && session.payment_status === 'paid') {
+      // Credit top-up: add purchased credits to extra_post_credits.
+      const cid = session.metadata.ccb_client_id;
+      const packSize = Number(session.metadata.pack_size) || 100;
+      const packQty = Number(session.metadata.pack_qty) || 1;
+      const totalCredits = packSize * packQty;
+      if (cid && totalCredits > 0 && totalCredits <= 10000) {
+        // Atomic increment so concurrent purchases don't clobber each other.
+        // Atomic increment via RPC (migration 20261209_credit_topup.sql).
+        const { error } = await supabase.rpc('increment_extra_credits', { p_client_id: cid, p_amount: totalCredits });
+        if (error) {
+          // Fallback: direct update if RPC not yet migrated.
+          console.warn('alchemist-stripe-webhook: RPC fallback for credit increment', error.message);
+          const { data: cur } = await supabase.from('cc_subscriptions').select('extra_post_credits').eq('client_id', cid).maybeSingle();
+          const prev = (cur && cur.extra_post_credits) || 0;
+          await supabase.from('cc_subscriptions').update({ extra_post_credits: prev + totalCredits, updated_at: new Date().toISOString() }).eq('client_id', cid);
+        }
+        console.log('alchemist-stripe-webhook: credited', totalCredits, 'extra_post_credits to', cid);
+      }
     } else {
       console.log('alchemist-stripe-webhook: ignoring non-CCB checkout session', session.id);
     }

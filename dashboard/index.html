@@ -1351,6 +1351,7 @@ async function api(name, { method = 'POST', body, query } = {}) {
   if (!res.ok) {
     const err = Object.assign(new Error(friendlyGate(j.error) || `Something went wrong (${res.status}).`), { status: res.status, body: j });
     if (res.status === 401) sessionExpired();
+    if (isCreditErr(res.status, j)) outOfCredits();
     throw err;
   }
   return j;
@@ -2158,7 +2159,7 @@ async function itemsProblem(items, campaignLink, onStatus) {
 // Alchemist's plan). Each becomes that post's brief; its page stays a
 // source for facts, never the post's link or the text on its image.
 function planBriefs(plan) {
-  return plan && Array.isArray(plan.source_posts) ? plan.source_posts.filter((x) => x && x.brief && x.url).slice(0, 10).map((x) => ({ brief: String(x.brief).slice(0, 900), link: x.url, date: x.date || null, sendTo: false })) : [];
+  return plan && Array.isArray(plan.source_posts) ? plan.source_posts.filter((x) => x && x.brief && x.url).slice(0, 10).map((x) => ({ brief: String(x.brief).slice(0, 900), link: x.url, date: x.date || null, sendTo: !!x.send })) : [];
 }
 function itemsPayload(items) {
   return items.map((it) => ({ brief: it.brief.trim().slice(0, 900), link: it.link ? normalizeUrl(it.link) : null, date: it.date || null, sendTo: !!it.sendTo, use: it.link ? (it.use || '') : '' }));
@@ -2523,7 +2524,7 @@ async function blogFromForm(want) {
   const fmt = qLoop ? 'carousel2' : QUICK_FMT;
   const fail = (t) => { paintQuick(); err(t); };
   const cost = qLoop ? quickVidCost(count) : costOf(count, fmt);
-  { const sm0 = shortText(cost); if (sm0) return fail(sm0); }
+  { const sm0 = needMore(cost); if (sm0) return fail(sm0); }
   const start = $('#compStart').value || todayYmd();
   const end = $('#compEnd').value || addDaysYmd(start, Math.max(14, count * 3));
   if (end < start) return fail('Check the dates — the finish date needs to be after the start.');
@@ -2640,7 +2641,7 @@ async function createCampaignFromComposer() {
   let count = compCount();
   let cost = costOf(count, comp.format);
   const left = creditsLeft();
-  { const sm0 = shortText(cost); if (sm0) return err(sm0); }
+  { const sm0 = needMore(cost); if (sm0) return err(sm0); }
   const sl = campSlots();
   if (sl && sl.limit != null && sl.running.length >= sl.limit) {
     msg.innerHTML = campLimitNotice(sl);
@@ -2664,7 +2665,7 @@ async function createCampaignFromComposer() {
       if (plan.title) title = plan.title;
       if (plan.post_count && plan.post_count !== count) {
         count = plan.post_count; cost = costOf(count, comp.format);
-        if (shortText(cost)) throw Object.assign(new Error(`You asked for ${count} posts. ` + shortText(cost)), { planStop: true });
+        if (needMore(cost)) throw Object.assign(new Error(`You asked for ${count} posts. ` + shortText(cost)), { planStop: true });
       }
       if (plan.post_dates && plan.post_dates.length) {
         if (plan.post_dates[0] < start) start = plan.post_dates[0];
@@ -2675,7 +2676,7 @@ async function createCampaignFromComposer() {
       if (plan.link) link = plan.link;
       if (planBriefs(plan).length && planBriefs(plan).length !== count) {
         count = planBriefs(plan).length; cost = costOf(count, comp.format);
-        if (shortText(cost)) throw Object.assign(new Error(`That makes ${count} posts. ` + shortText(cost)), { planStop: true });
+        if (needMore(cost)) throw Object.assign(new Error(`That makes ${count} posts. ` + shortText(cost)), { planStop: true });
       }
       b.update({ give: `${materialsShort()} + ✦ ${cost}`, get: `${count} post${count === 1 ? '' : 's'}`});
     } else {
@@ -2917,10 +2918,10 @@ function renderCampaign() {
    • History — read-only log of every request/result
    Brad: "there should be 'plan mode' and 'create mode' ... more clear
    what its making and the settings" */
-async function readRequest(text, link, count, plats) {
+async function readRequest(text, link, count, plats, campaignLink) {
   try {
     return await Promise.race([
-      api('alchemist-assist', { body: { mode: 'plan', brand: S.brand, prompt: text, link: link || '', today: todayYmd(), count, platforms: plats || [] } }),
+      api('alchemist-assist', { body: { mode: 'plan', brand: S.brand, prompt: text, link: link || '', ...(campaignLink ? { campaignLink } : {}), today: todayYmd(), count, platforms: plats || [] } }),
       sleep(25000).then(() => null),
     ]);
   } catch (e) { if (e.status === 401) throw e; return null; }
@@ -3051,7 +3052,7 @@ function wireCampChat(c) {
     const cnt = csN();
     const csResOn = readResearch('csRes'), csAssetIds = readAssetIds('csAssets');
     const cost = costOf(cnt, fmt) + (csResOn ? 2 : 0); const left = creditsLeft();
-    if (shortText(cost)) { msg.innerHTML = '<span class="notice bad" style="padding:6px 10px"></span>'; msg.firstChild.textContent = shortText(cost); return; }
+    if (needMore(cost)) { msg.innerHTML = '<span class="notice bad" style="padding:6px 10px"></span>'; msg.firstChild.textContent = shortText(cost); return; }
     const artStyle = $('#csArt') ? $('#csArt').value : '';
     const includeQr = $('#csQr') ? $('#csQr').checked : qrDefault();
     const loc = $('#csLoc') ? $('#csLoc').value.trim() : '';
@@ -3981,20 +3982,38 @@ var VACCENTS = [['', 'Natural (no set accent)'], ['us', 'American'], ['uk', 'Bri
 var VOICE_STUDIO = null; /* studio voices, when the server has them */
 var VOLD = { woman: 'marin', man: 'cedar', story: 'fable', hype: 'ash' };
 function vsKey() { return 'fa-voice:' + (S.brand || ''); }
-function voiceLoad() { S.vopt = S.vopt || {}; if (S.vopt._vb === S.brand) return; S.vopt._vb = S.brand; let v = {}; try { v = JSON.parse(localStorage.getItem(vsKey()) || '{}') || {}; } catch (e) {} Object.assign(S.vopt, { voice: VOLD[v.voice] || v.voice || '', vtone: v.vtone || 'friendly', vaccent: v.vaccent || '', vpace: v.vpace || 'normal', vemo: v.vemo == null ? 1 : +v.vemo, vsay: v.vsay || '', vwords: ['show', 'caption', 'hide'].includes(v.vwords) ? v.vwords : 'show' }); }
-function voiceStore() { const o = S.vopt || {}; try { localStorage.setItem(vsKey(), JSON.stringify({ voice: o.voice || '', vtone: o.vtone, vaccent: o.vaccent, vpace: o.vpace, vemo: o.vemo, vsay: o.vsay, vwords: o.vwords || 'show' })); } catch (e) {} }
+/* 2026-12-09: the brand's voice character lives on the brand (Brand voice & sound), so every device and every video
+   of the brand sounds the same. This device's last choice is only used until the brand has one. */
+function brandVoice() { const ds = (S.brandData && S.brandData.design_system) || {}; return ds.voice && ds.voice.voice ? ds.voice : null; }
+function brandSound() { const ds = (S.brandData && S.brandData.design_system) || {}; return ds.sound || null; }
+function voiceLoad() { S.vopt = S.vopt || {}; const bv = brandVoice(), key = S.brand + '|' + (bv ? bv.at || '1' : ''); if (S.vopt._vb === key) return; S.vopt._vb = key; let v = {}; try { v = JSON.parse(localStorage.getItem(vsKey()) || '{}') || {}; } catch (e) {} if (bv) v = { voice: bv.voice, vtone: bv.tone, vaccent: bv.accent, vpace: bv.pace, vemo: bv.emotion, vsay: bv.say, vwords: bv.words, vname: bv.name, vtraits: bv.traits }; Object.assign(S.vopt, { vname: v.vname || '', vtraits: v.vtraits || '', voice: VOLD[v.voice] || v.voice || '', vtone: v.vtone || 'friendly', vaccent: v.vaccent || '', vpace: v.vpace || 'normal', vemo: v.vemo == null ? 1 : +v.vemo, vsay: v.vsay || '', vwords: ['show', 'caption', 'hide'].includes(v.vwords) ? v.vwords : 'show' }); }
+function voiceStore() { const o = S.vopt || {}; try { localStorage.setItem(vsKey(), JSON.stringify({ voice: o.voice || '', vtone: o.vtone, vaccent: o.vaccent, vpace: o.vpace, vemo: o.vemo, vsay: o.vsay, vwords: o.vwords || 'show', vname: o.vname || '', vtraits: o.vtraits || '' })); } catch (e) {} }
+async function brandVoiceSave(sound) {
+  const o = S.vopt || {}, body = { brand: S.brand };
+  if (o.voice) body.voiceCharacter = { name: o.vname || '', voice: o.voice, tone: o.vtone, accent: o.vaccent, pace: o.vpace, emotion: o.vemo, traits: o.vtraits || '', say: o.vsay || '', words: o.vwords || 'show' };
+  if (sound) body.brandSound = sound;
+  const r = await api('update-brand-settings', { body });
+  if (r && r.brand && r.brand.design_system && S.brandData) { S.brandData.design_system = r.brand.design_system; S.vopt._vb = S.brand + '|' + ((r.brand.design_system.voice || {}).at || '1'); }
+}
+var SOUND_STYLES = [['chill', 'Downtempo'], ['lofi', 'Lo-fi chill'], ['house', 'Chill house'], ['synth', 'Synthwave'], ['tropical', 'Tropical'], ['cinematic', 'Cinematic'], ['acoustic', 'Acoustic pop'], ['hiphop', 'Boom bap'], ['upbeat', 'Upbeat pop'], ['ambient', 'Ambient (no drums)'], ['holiday', 'Cosy holiday']];
 function wordsMode() { voiceLoad(); const w = S.vopt.vwords || 'show'; return (w === 'hide' && !S.vopt.voice) ? 'show' : w; }
 function wordsOptions(sel, voiceOn) { return [['show', 'Show the words'], ['caption', 'Subtitles only'], ['hide', 'No words, the voice says them']].map((o) => `<option value="${o[0]}"${sel === o[0] ? ' selected' : ''}${o[0] === 'hide' && !voiceOn ? ' disabled' : ''}>${o[1]}${o[0] === 'hide' && !voiceOn ? ' (turn on a voice)' : ''}</option>`).join(''); }
 function voiceIsStudio() { return /^el:/.test((S.vopt && S.vopt.voice) || ''); }
 function voiceCost() { return (S.vopt && S.vopt.voice) ? (voiceIsStudio() ? 2 : 1) : 0; }
 function voiceSayList() { return String((S.vopt && S.vopt.vsay) || '').split(/[;\n]+/).map((x) => x.split(/\s*=\s*/)).filter((x) => x.length === 2 && x[0].trim() && x[1].trim()).map((x) => ({ w: x[0].trim().slice(0, 40), say: x[1].trim().slice(0, 60) })).slice(0, 20); }
-function voiceParams() { const o = S.vopt || {}; return { voice: o.voice, tone: o.vtone, accent: o.vaccent, pace: o.vpace, emotion: o.vemo, say: voiceSayList() }; }
+function voiceParams() { const o = S.vopt || {}; return { voice: o.voice, tone: o.vtone, accent: o.vaccent, pace: o.vpace, emotion: o.vemo, say: voiceSayList(), character: o.vname || '', traits: o.vtraits || '' }; }
 function voiceOptions(sel) { const list = VOICES.concat(VOICE_STUDIO || []); return [['', 'Off']].concat(list).map((o) => `<option value="${esc(o[0])}"${(sel || '') === o[0] ? ' selected' : ''}>${esc(o[1])}</option>`).join(''); }
 async function voiceStudioList() { if (VOICE_STUDIO) return; try { const r = await api('video-voice', { body: { action: 'voices' } }); VOICE_STUDIO = (r.voices || []).filter((v) => v.studio).map((v) => [v.id, v.label]); } catch (e) { VOICE_STUDIO = []; } }
 function openVoiceSheet(onDone, forPost) {
   voiceLoad(); const o = S.vopt;
   const opt = (list, cur) => list.map((x) => `<option value="${esc(x[0])}"${String(cur) === String(x[0]) ? ' selected' : ''}>${esc(x[1])}</option>`).join('');
-  const sh = openSheet({ title: 'Voice-over', body: `<div class="stack" style="gap:12px">
+  const snd = brandSound() || {}, sg = snd.genres || [];
+  const sh = openSheet({ title: `Brand voice & sound · ${esc(S.brand || '')}`, body: `<div class="stack" style="gap:12px">
+    <p class="small muted" style="margin:0">Saved to the brand: every video of ${esc(S.brand || 'this brand')} uses this voice and sound, on any device.</p>
+    <div class="row" style="gap:10px;flex-wrap:wrap">
+      <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Character name <span class="muted" style="font-weight:400">optional</span><input class="input" id="vsName" maxlength="40" placeholder="e.g. Sage the Alchemist" value="${esc(o.vname || '')}"></label>
+    </div>
+    <label class="small muted" style="display:grid;gap:4px">Personality &amp; how they talk<textarea class="input" id="vsTraits" rows="2" maxlength="400" placeholder="e.g. A warm, witty guide. Speaks like a friend sharing a secret, little laughs, never salesy.">${esc(o.vtraits || '')}</textarea></label>
     <label class="small muted" style="display:grid;gap:4px">Voice<select class="input" id="vsVoice">${voiceOptions(o.voice || 'marin').replace('<option value="">Off</option>', '')}</select></label>
     <div class="row" style="gap:10px;flex-wrap:wrap">
       <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Tone<select class="input" id="vsTone">${opt(VTONES, o.vtone)}</select></label>
@@ -4006,23 +4025,36 @@ function openVoiceSheet(onDone, forPost) {
     </div>
     <label class="small muted" style="display:grid;gap:4px">Words on screen<select class="input" id="vsWords">${wordsOptions(o.vwords || 'show', true)}</select></label>
     <label class="small muted" style="display:grid;gap:4px">Say it like <span class="muted" style="font-weight:400">one per line, e.g. <i>SpinQuest = Spin Quest</i> or <i>UPM = U P M</i></span><textarea class="input" id="vsSay" rows="3" maxlength="600" placeholder="SpinQuest = Spin Quest">${esc(o.vsay || '')}</textarea></label>
+    <div class="field" style="margin:0"><span class="label">Music for this brand <span class="muted small" style="font-weight:400">pick up to 4 · none = the Alchemist picks a sound for the brand</span></span>
+      <div class="chips" id="vsGenres">${SOUND_STYLES.map((g) => `<label class="chip"><input type="checkbox" value="${g[0]}"${sg.includes(g[0]) ? ' checked' : ''}> ${esc(g[1])}</label>`).join('')}</div></div>
+    <div class="row" style="gap:10px;flex-wrap:wrap">
+      <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Energy<select class="input" id="vsEnergy">${opt([['calm', 'Calm'], ['medium', 'Balanced'], ['high', 'High energy']], snd.energy || 'medium')}</select></label>
+      <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Sound effects<select class="input" id="vsSfx">${opt([['full', 'On scene changes'], ['subtle', 'Subtle'], ['off', 'Off']], snd.sfx || 'full')}</select></label>
+    </div>
     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn btn-ghost" id="vsPlay">▶ Hear it (free)</button><span class="small muted" id="vsNote">Each line is read in one natural take, then timed to its scene.</span></div>
     <div class="msg"></div>
     <div class="row" style="gap:8px;justify-content:flex-end;align-items:center">${forPost ? '<span class="small muted">A new voice costs 1 credit. The video is then recorded again.</span>' : ''}<button type="button" class="btn btn-gold" id="vsSave">${forPost ? 'Save and remake the video' : 'Use this voice'}</button></div></div>` });
-  const el = sh.el, read = () => ({ voice: $('#vsVoice', el).value, vtone: $('#vsTone', el).value, vaccent: $('#vsAccent', el).value, vpace: $('#vsPace', el).value, vemo: +$('#vsEmo', el).value, vsay: $('#vsSay', el).value, vwords: $('#vsWords', el).value });
+  const el = sh.el, read = () => ({ voice: $('#vsVoice', el).value, vtone: $('#vsTone', el).value, vaccent: $('#vsAccent', el).value, vpace: $('#vsPace', el).value, vemo: +$('#vsEmo', el).value, vsay: $('#vsSay', el).value, vwords: $('#vsWords', el).value, vname: $('#vsName', el).value.trim(), vtraits: $('#vsTraits', el).value.trim() });
+  const readSound = () => ({ genres: [...el.querySelectorAll('#vsGenres input:checked')].map((x) => x.value).slice(0, 4), energy: $('#vsEnergy', el).value, sfx: $('#vsSfx', el).value });
+  el.querySelectorAll('#vsGenres input').forEach((x) => { x.onchange = () => { const on = el.querySelectorAll('#vsGenres input:checked'); if (on.length > 4) { x.checked = false; sh.msg('Up to 4 music styles.', 'err'); } }; });
   voiceStudioList().then(() => { const v = $('#vsVoice', el); if (v && VOICE_STUDIO && VOICE_STUDIO.length) { const cur = v.value; v.innerHTML = voiceOptions(cur).replace('<option value="">Off</option>', ''); } });
   let au = null;
   $('#vsPlay', el).onclick = async () => {
     const b = $('#vsPlay', el); b.disabled = true; b.textContent = 'Making a sample…'; sh.msg('');
     const keep = Object.assign({}, S.vopt); Object.assign(S.vopt, read());
     try {
-      const line = `Hi! This is how ${S.brand} sounds in your videos. Every line is spoken as its scene appears.`;
+      const nm = ($('#vsName', el).value || '').trim(), line = nm ? `Hi, I'm ${nm}, the voice of ${S.brand}. This is how I'll sound in your videos.` : `Hi! This is how ${S.brand} sounds in your videos. Every line is spoken as its scene appears.`;
       const r = await api('video-voice', { body: Object.assign({ brand: S.brand, lines: [line], preview: true }, voiceParams()) });
       if (au) au.pause(); au = new Audio(r.clips[0]); au.play().catch(() => {});
     } catch (e) { if (e.status !== 401) sh.msg(e.message, 'err'); }
     finally { Object.assign(S.vopt, keep, { _vb: keep._vb }); b.disabled = false; b.textContent = '▶ Hear it again (free)'; }
   };
-  $('#vsSave', el).onclick = () => { if (au) au.pause(); Object.assign(S.vopt, read()); voiceStore(); sh.close(); if (onDone) onDone(); };
+  $('#vsSave', el).onclick = async () => {
+    if (au) au.pause(); Object.assign(S.vopt, read()); voiceStore();
+    const b = $('#vsSave', el); b.disabled = true;
+    try { await brandVoiceSave(readSound()); } catch (e) { if (e.status !== 401) { b.disabled = false; return sh.msg('Could not save to the brand: ' + e.message, 'err'); } }
+    sh.close(); toast('Brand voice & sound saved.'); if (onDone) onDone();
+  };
 }
 async function makeVoice(sku, beats) {
   voiceLoad(); const voice = S.vopt.voice || ''; if (!voice || !beats || !beats.length) return false;
@@ -4272,7 +4304,7 @@ function nextVideoInQueue(done) {
 function _runLoopHidden(p) {
   const lm = loopOf(p) || {}, sh = LOOP_SHAPES[lm.shape] ? lm.shape : 'wide';
   const bd = S.brandData || {}, ds = bd.design_system || {}, pal = ds.palette || {};
-  const cols = [pal.ground, pal.accent, pal.primary, pal.secondary, bd.primary_color, bd.card_bg].filter((c, i, a) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) && a.indexOf(c) === i);
+  const cols = [pal.ground, pal.accent, pal.second, pal.ink, pal.paper, pal.primary, pal.secondary, bd.primary_color, bd.card_bg].filter((c, i, a) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) && a.indexOf(c) === i);
   const idea = (() => { let t = String(p.post_idea || '').replace(/\s+/g, ' ').trim(); const head = t.split(/\s*[:|—–]\s*/)[0]; if (head && head.length >= 8) t = head; if (t.length > 40) { t = t.slice(0, 40); t = t.slice(0, Math.max(t.lastIndexOf(' '), 20)); } return t; })();
   // Create a hidden container for the iframe
   const wrap = document.createElement('div');
@@ -4285,7 +4317,7 @@ function _runLoopHidden(p) {
   const onMsg = (ev) => {
     if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
     const m = ev.data || {};
-    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } if (lm.own && slides.length && assets && charInPictures()) { assets.mascot = ''; assets.poses = {}; } /* 2026-12-08: the character is already drawn into its own pictures; never a second copy on top */ } const rc = null; /* 2026-12-08: a video drawn by the queue is always a fresh design, never a replay of an old saved one */ const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); const vc = isAd ? await voiceGet(p.sku) : null; if (vc && vc.length) { const md = await voiceDur(vc); if (md) dz.loop = Math.max(dz.loop, Math.min(60, Math.round(lm.beats.length * (md + .5) + 3.2))); } frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand, voice: vc || null, words: (vc && vc.length) ? (lm.words || 'show') : (lm.words === 'caption' ? 'caption' : 'show') } : null, recipe: rc, design: dz, auto: true }, location.origin); } });
+    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } if (lm.own && slides.length && assets && charInPictures()) { assets.mascot = ''; assets.poses = {}; } /* 2026-12-08: the character is already drawn into its own pictures; never a second copy on top */ } const rc = null; /* 2026-12-08: a video drawn by the queue is always a fresh design, never a replay of an old saved one */ const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); const vc = isAd ? await voiceGet(p.sku) : null; if (vc && vc.length) { const md = await voiceDur(vc); if (md) dz.loop = Math.max(dz.loop, Math.min(60, Math.round(lm.beats.length * (md + .5) + 3.2))); } frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, brandPal: pal, sound: ds.sound || null, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand, voice: vc || null, words: (vc && vc.length) ? (lm.words || 'show') : (lm.words === 'caption' ? 'caption' : 'show') } : null, recipe: rc, design: dz, auto: true }, location.origin); } });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); if (m.recipe && m.recipe.ad && m.recipe.ad.beats && m.recipe.ad.beats.length) saveLoopPlan([p.sku], (m.recipe.shape || sh), { beats: m.recipe.ad.beats, hls: m.recipe.ad.hls || [], cta: m.recipe.ad.cta || lm.cta || '' }); }
     else if (m.type === 'loops-close') cleanup();
     else if (m.type === 'loops-recorded') { posterSet(p.sku, m.poster); toast('Video ready on this post.', 'ok'); cleanup(); nextVideoInQueue(p.sku); cloudSaveVideo(p.sku); }
@@ -4314,13 +4346,13 @@ function openLoopStudio(p, shapeIn, opts) {
   opts = opts || {};
   const lm = loopOf(p) || {}, sh = LOOP_SHAPES[shapeIn] ? shapeIn : (LOOP_SHAPES[lm.shape] ? lm.shape : 'wide');
   const bd = S.brandData || {}, ds = bd.design_system || {}, pal = ds.palette || {};
-  const cols = [pal.ground, pal.accent, pal.primary, pal.secondary, bd.primary_color, bd.card_bg].filter((c, i, a) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) && a.indexOf(c) === i);
+  const cols = [pal.ground, pal.accent, pal.second, pal.ink, pal.paper, pal.primary, pal.secondary, bd.primary_color, bd.card_bg].filter((c, i, a) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) && a.indexOf(c) === i);
   const idea = (() => { let t = String(p.post_idea || '').replace(/\s+/g, ' ').trim(); const head = t.split(/\s*[:|—–]\s*/)[0]; if (head && head.length >= 8) t = head; if (t.length > 40) { t = t.slice(0, 40); t = t.slice(0, Math.max(t.lastIndexOf(' '), 20)); } return t; })();
   let frame = null;
   const onMsg = (ev) => {
     if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
     const m = ev.data || {};
-    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } if (lm.own && slides.length && assets && charInPictures()) { assets.mascot = ''; assets.poses = {}; } /* 2026-12-08: the character is already drawn into its own pictures; never a second copy on top */ } const rc = !opts.fresh && lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; /* Make it again = a fresh design; Edit keeps yours */ const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); const vc = isAd ? await voiceGet(p.sku) : null; if (vc && vc.length) { const md = await voiceDur(vc); if (md) dz.loop = Math.max(dz.loop, Math.min(60, Math.round(lm.beats.length * (md + .5) + 3.2))); } frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand, voice: vc || null, words: (vc && vc.length) ? (lm.words || 'show') : (lm.words === 'caption' ? 'caption' : 'show') } : null, recipe: rc, design: dz, auto: !!opts.auto }, location.origin); } });
+    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } if (lm.own && slides.length && assets && charInPictures()) { assets.mascot = ''; assets.poses = {}; } /* 2026-12-08: the character is already drawn into its own pictures; never a second copy on top */ } const rc = !opts.fresh && lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; /* Make it again = a fresh design; Edit keeps yours */ const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); const vc = isAd ? await voiceGet(p.sku) : null; if (vc && vc.length) { const md = await voiceDur(vc); if (md) dz.loop = Math.max(dz.loop, Math.min(60, Math.round(lm.beats.length * (md + .5) + 3.2))); } frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, brandPal: pal, sound: ds.sound || null, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand, voice: vc || null, words: (vc && vc.length) ? (lm.words || 'show') : (lm.words === 'caption' ? 'caption' : 'show') } : null, recipe: rc, design: dz, auto: !!opts.auto }, location.origin); } });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); if (m.recipe && m.recipe.ad && m.recipe.ad.beats && m.recipe.ad.beats.length) saveLoopPlan([p.sku], (m.recipe.shape || sh), { beats: m.recipe.ad.beats, hls: m.recipe.ad.hls || [], cta: m.recipe.ad.cta || lm.cta || '' }); try { renderCampaign(); } catch (e) {} toast('Loop saved to this post.', 'ok'); }
     else if (m.type === 'loops-close') sheet.close();
     else if (m.type === 'loops-recorded') { posterSet(p.sku, m.poster); toast('Video ready on this post.', 'ok'); cloudSaveVideo(p.sku); setTimeout(() => { sheet.close(); repaintLoopBlocks(p.sku); try { renderCampaign(); } catch (e) {} nextVideoInQueue(p.sku); }, 1200); }
@@ -5192,7 +5224,7 @@ function openCreateMore(c) {
     const cnt = n();
     const cmResOn = readResearch('cmRes'), cmAssetIds = readAssetIds('cmAssets');
     const cost = costOf(cnt, fmt) + (cmResOn ? 2 : 0); const left = creditsLeft();
-    if (shortText(cost)) return s.msg(shortText(cost), 'err');
+    if (needMore(cost)) return s.msg(shortText(cost), 'err');
     const artStyle = $('#cmArt', el).value, includeQr = $('#cmQr', el).checked;
     const cmTone = $('#cmTone', el).value, cmCapLen = $('#cmCapLen', el).value;
     const cmEndS = endingFromState(el, cmEnd, 'cm'); if (cmEndS.error) return s.msg(cmEndS.error, 'err');
@@ -5217,12 +5249,14 @@ async function runMorePosts(c, { notes, count, fmt = 'mixed', items = null, cost
       let plan = null;
       if (notes && !useList) {
         const campLink = (postsFor(c.id).find((p) => p.content_link) || {}).content_link || '';
-        plan = await readRequest(notes, campLink, cnt, c.target_platforms || []);
+        /* 2026-12-09: the campaign's link is context, not the request's page: "a video about 'Wizard Quest'" in a
+           campaign about Wizard's Auction was read as Wizard's Auction again. */
+        plan = await readRequest(notes, '', cnt, c.target_platforms || [], campLink);
         if (plan && plan.post_count && fromChat) cnt = plan.post_count;
         if (plan && plan.post_dates && plan.post_dates.length > cnt && fromChat) cnt = Math.min(10, plan.post_dates.length);
         if (planBriefs(plan).length) cnt = planBriefs(plan).length;
         const need = costOf(cnt, fmt), left = creditsLeft();
-        if (shortText(need)) { b.stop(false); toast(shortText(need), 'err', 9000); return false; }
+        if (needMore(need)) { b.stop(false); toast(shortText(need), 'err', 9000); return false; }
         // An explicitly asked-for link becomes the campaign's link.
         if (plan) b.update({ give: `Your notes + ✦ ${costOf(cnt, fmt)}`, get: `${cnt} post${cnt === 1 ? '' : 's'}` });
         if (plan && plan.link) await api('alchemist-edit', { body: { action: 'update_campaign', brand: S.brand, campaignId: c.id, fields: { requiredLink: plan.link }, applyLinkToPosts: false } }).catch(() => {});
@@ -5337,7 +5371,7 @@ function openStartIdea(o = {}) {
     if (!lk && !(listOn && items.every((it) => normalizeUrl(it.link)))) { $('#siLink', el).focus(); return s.msg('Add the link these posts should send people to.', 'err'); }
     if (end && end < start) return s.msg('Check the dates — the finish date needs to be after the start.', 'err');
     const cost = costOf(n(), fmt); const left = creditsLeft();
-    if (shortText(cost)) return s.msg(shortText(cost), 'err');
+    if (needMore(cost)) return s.msg(shortText(cost), 'err');
     const siTone = $('#siTone', el).value, siCapLen = $('#siCapLen', el).value;
     s.close();
     // Hand over to the Home composer and run it.
@@ -5628,6 +5662,41 @@ function applyFreeDefaults() {
   while (g && comp.count > 1 && costOf(comp.count, 'single') > g.n) comp.count--;
 }
 /* The server's short codes, in the same voice. */
+/* 2026-12-09 (Brad: "when a person runs out of credits anywhere it prompts them to top up or upgrade"). Every spend goes
+   through api(); a refusal for credits (402, or a quota/cap reason) and every "not enough credits" pre-check land here,
+   so the same Top up or upgrade button shows wherever it happens. Plan-feature gates (upgrade:true) and redo caps are not credits. */
+function isCreditErr(status, j) {
+  j = j || {};
+  if (j.upgrade || j.capReached) return false;
+  if (j.needCredits || j.outOfCredits || j.credits_needed) return true;
+  if (/free_daily_cap|free_capacity|quota_exceeded|burst_exceeded|insufficient_credits/.test(String(j.error || '') + ' ' + String(j.reason || ''))) return true;
+  return status === 402;
+}
+let _ocAt = 0;
+function outOfCredits() {
+  if (Date.now() - _ocAt < 4000) return; _ocAt = Date.now();
+  const close = toast('Not enough credits for this.', 'err', 12000);
+  const el = $('#toasts') && $('#toasts').lastElementChild; if (!el) return;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small primary'; b.textContent = 'Buy 100 credits · $5';
+  b.style.cssText = 'margin-left:10px;width:auto;height:auto;font-size:13px;font-weight:700;padding:6px 12px;border:0;border-radius:7px;background:#e8a93a;color:#1b1406;cursor:pointer;white-space:nowrap';
+  b.onclick = () => { close(); buyCredits(1); };
+  const b2 = document.createElement('button'); b2.type = 'button'; b2.className = 'btn small'; b2.textContent = 'See plans';
+  b2.style.cssText = 'margin-left:6px;width:auto;height:auto;font-size:12px;padding:4px 10px;border:1px solid #555;border-radius:7px;background:transparent;color:inherit;cursor:pointer;white-space:nowrap';
+  b2.onclick = () => { close(); openPlan(); };
+  el.insertBefore(b, el.lastElementChild);
+  el.insertBefore(b2, el.lastElementChild);
+}
+function needMore(cost) { const t = shortText(cost); if (t) outOfCredits(); return t; }
+async function buyCredits(qty) {
+  if (!S.brand) return openPlan();
+  const prof = await loadProfile().catch(() => null);
+  if (!prof || !prof.client_id) return openPlan();
+  try {
+    const r = await api('create-stripe-checkout', { body: { ccbTopup: qty || 1, ccbClientId: prof.client_id } });
+    if (r.url) location.href = r.url;
+    else openPlan();
+  } catch { openPlan(); }
+}
 function friendlyGate(m) {
   const x = String(m || '');
   if (/free_daily_cap/.test(x)) return 'An exchange takes equal equivalence. Your vial has reached its daily limit. It refills at ' + dailyReset() + '. Offer less, or upgrade for a bigger vial.';
@@ -5953,6 +6022,7 @@ function renderPlan(s, prof) {
       renderPlan(s, await loadProfile());
     } catch (e) { if (e.status !== 401) { say(e.message, 'err'); btn.disabled = false; } }
   };
+  const pt = body.querySelector('#plTopup'); if (pt) pt.onclick = async () => { pt.disabled = true; say('Opening checkout…'); buyCredits(1); };
   const pp = body.querySelector('#plPortal'); if (pp) pp.onclick = () => manageCall('portal', pp);
   const pr = body.querySelector('#plResume'); if (pr) pr.onclick = () => manageCall('resume', pr, 'Your plan will carry on.');
   body.querySelectorAll('[data-change]').forEach((b) => b.onclick = async () => {
@@ -7150,7 +7220,7 @@ async function openKnowledge() {
   const s = openSheet({
     title: 'The Alchemist’s knowledge',
     body: `<div class="stack" id="kbBody"><p class="small muted" style="margin:0">Loading what the Alchemist knows about this brand…</p><div class="skel" style="height:60px"></div><div class="skel" style="height:120px"></div></div>`,
-    foot: `<span class="msg"></span><button type="button" class="btn btn-ghost" id="kbRescan">Check my site again</button><button type="button" class="btn btn-gold" data-close>Done</button>`,
+    foot: `<span class="msg"></span><button type="button" class="btn btn-ghost" id="kbVoice">🎙 Brand voice &amp; sound</button><button type="button" class="btn btn-ghost" id="kbRescan">Check my site again</button><button type="button" class="btn btn-gold" data-close>Done</button>`,
   });
   const el = s.el; el.classList.add('wide');
   const brand = S.brand;
@@ -7229,6 +7299,7 @@ async function openKnowledge() {
       };
     });
   };
+  $('#kbVoice', el).onclick = () => openVoiceSheet();
   $('#kbRescan', el).onclick = async () => {
     const b = $('#kbRescan', el); b.disabled = true; b.textContent = 'Reading your site…'; s.msg('');
     try {

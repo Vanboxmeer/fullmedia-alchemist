@@ -75,3 +75,6 @@ verify_jwt = false
 
 [functions.reach-team]
 verify_jwt = true
+
+[functions.alchemist-assist]
+verify_jwt = false

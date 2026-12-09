@@ -177,14 +177,30 @@ Deno.serve(async (req: Request) => {
     (update as any)._pictures = body.pictures;
   }
 
+  // 2026-12-09: the brand's voice character and sound, kept in design_system so every video of the brand uses them.
+  const t = (v: unknown, n: number) => typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n) : '';
+  let voiceVal: Record<string, unknown> | null = null, soundVal: Record<string, unknown> | null = null;
+  if (body.voiceCharacter && typeof body.voiceCharacter === 'object') {
+    const v = body.voiceCharacter;
+    voiceVal = { name: t(v.name, 40), voice: t(v.voice, 60), tone: t(v.tone, 20), accent: t(v.accent, 10), pace: t(v.pace, 10),
+      emotion: Math.max(0, Math.min(2, Number(v.emotion ?? 1) || 0)), traits: t(v.traits, 400), say: t(v.say, 600),
+      words: ['show', 'caption', 'hide'].includes(v.words) ? v.words : 'show', at: new Date().toISOString() };
+  }
+  if (body.brandSound && typeof body.brandSound === 'object') {
+    const v = body.brandSound, G = ['lofi', 'house', 'chill', 'synth', 'tropical', 'holiday', 'ambient', 'cinematic', 'acoustic', 'hiphop', 'upbeat'];
+    soundVal = { genres: (Array.isArray(v.genres) ? v.genres : []).filter((g: unknown) => typeof g === 'string' && G.includes(g)).slice(0, 4),
+      energy: ['calm', 'medium', 'high'].includes(v.energy) ? v.energy : 'medium', sfx: ['off', 'subtle', 'full'].includes(v.sfx) ? v.sfx : 'full' };
+  }
   // Handle the pictures merge into design_system if requested
   const picturesVal = (update as any)._pictures;
   delete (update as any)._pictures;
-  if (picturesVal) {
+  if (picturesVal || voiceVal || soundVal) {
     const { data: cur } = await supabase.from('cc_brands').select('design_system').eq('name', brand).maybeSingle();
     const ds = (cur?.design_system || {}) as Record<string, unknown>;
     if (picturesVal === 'off') ds.pictures = 'off';
-    else delete ds.pictures; // 'on' = remove the 'off' flag
+    else if (picturesVal) delete ds.pictures; // 'on' = remove the 'off' flag
+    if (voiceVal) ds.voice = voiceVal;
+    if (soundVal) ds.sound = soundVal;
     update.design_system = ds;
   }
 
@@ -224,7 +240,7 @@ Deno.serve(async (req: Request) => {
     .from('cc_brands')
     .update(update)
     .eq('name', brand)
-    .select('name, content_niches, content_geo_scope, primary_color, secondary_color, accent_color, logo_url, default_wheel_url, posting_cadence, default_platforms, default_post_types, content_agent_instructions, content_agent_notes, content_exclusions, brand_mission, target_audience, content_goals, brand_tone, proof_points, canva_brand_kit_id, adobe_brand_id, character_asset_url, character_description, character_adaptable, default_motif, closing_template_url, default_include_character, default_include_qr')
+    .select('name, design_system, content_niches, content_geo_scope, primary_color, secondary_color, accent_color, logo_url, default_wheel_url, posting_cadence, default_platforms, default_post_types, content_agent_instructions, content_agent_notes, content_exclusions, brand_mission, target_audience, content_goals, brand_tone, proof_points, canva_brand_kit_id, adobe_brand_id, character_asset_url, character_description, character_adaptable, default_motif, closing_template_url, default_include_character, default_include_qr')
     .maybeSingle();
 
   if (updateErr || !updated) return json({ error: updateErr?.message || 'Could not save changes.' }, 500);

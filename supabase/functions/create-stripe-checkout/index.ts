@@ -77,7 +77,7 @@ Deno.serve(async (req: Request) => {
     );
 
     const body = await req.json();
-    const { priceId, planType, productId, topupType, referralCode, ccbPlanKey, ccbInterval, ccbClientId } = body;
+    const { priceId, planType, productId, topupType, referralCode, ccbPlanKey, ccbInterval, ccbClientId, ccbTopup } = body;
 
     let session;
     if (ccbPlanKey) {
@@ -143,6 +143,54 @@ Deno.serve(async (req: Request) => {
         metadata: { type: 'ccb_subscription', ccb_client_id: ccbClientId, ccb_plan_key: ccbPlanKey, ccb_interval: interval, user_id: user.id },
         subscription_data: { metadata: { type: 'ccb_subscription', ccb_client_id: ccbClientId, ccb_plan_key: ccbPlanKey, ccb_interval: interval, user_id: user.id } },
         allow_promotion_codes: true,
+      });
+    } else if (ccbTopup && ccbClientId) {
+      // --- Fullmedia Alchemist one-time credit top-up ---
+      // Uses the plan's credit_pack_size / credit_pack_price_cents from
+      // cc_plans so pricing lives in one place. Billed from the Alchemist
+      // account. The webhook credits extra_post_credits on cc_subscriptions.
+      const { data: ownedClient2 } = await supabaseAdmin
+        .from('cc_user_brands')
+        .select('client_id')
+        .eq('user_id', user.id)
+        .eq('client_id', ccbClientId)
+        .limit(1);
+      if (!ownedClient2 || ownedClient2.length === 0) throw new Error('You do not have access to this CCB client account');
+
+      // Look up the client's current plan for pack pricing
+      const { data: sub } = await supabaseAdmin
+        .from('cc_subscriptions')
+        .select('plan_id')
+        .eq('client_id', ccbClientId)
+        .maybeSingle();
+      let packSize = 100, packCents = 500;
+      if (sub && sub.plan_id) {
+        const { data: pl } = await supabaseAdmin
+          .from('cc_plans')
+          .select('credit_pack_size, credit_pack_price_cents')
+          .eq('id', sub.plan_id)
+          .maybeSingle();
+        if (pl) { packSize = pl.credit_pack_size || 100; packCents = pl.credit_pack_price_cents || 500; }
+      }
+      const qty = Math.max(1, Math.min(10, Number(ccbTopup) || 1));
+
+      session = await alchemistStripe.checkout.sessions.create({
+        mode: 'payment', payment_method_types: ['card'],
+        customer_email: user.email,
+        line_items: [{
+          price_data: {
+            currency: 'usd',
+            unit_amount: packCents,
+            product_data: {
+              name: CCB_PRODUCT_BRAND + ' — ' + packSize + ' credits',
+              description: 'One-time credit top-up. Credits never expire.',
+            },
+          },
+          quantity: qty,
+        }],
+        success_url: CCB_DASHBOARD_URL + '/?checkout=topup_success&session_id={CHECKOUT_SESSION_ID}',
+        cancel_url: CCB_DASHBOARD_URL + '/?checkout=cancelled',
+        metadata: { type: 'ccb_topup', ccb_client_id: ccbClientId, pack_size: String(packSize), pack_qty: String(qty), user_id: user.id },
       });
     } else if (productId || topupType) {
       const resolvedTopupType = topupType === 'spin' ? 'spin' : 'ai';

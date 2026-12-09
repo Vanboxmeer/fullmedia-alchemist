@@ -68,17 +68,18 @@ function speakable(t: string, say: { w: string; say: string }[]) {
     .replace(/&/g, ' and ').replace(/%/g, ' percent').replace(/\+/g, ' plus ').replace(/=/g, ' equals ').replace(/\s\/\s/g, ' or ')
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ').replace(/[*_~|•·]+/g, ' ')
     .replace(/\b([A-Z]{4,})\b/g, (m) => m.charAt(0) + m.slice(1).toLowerCase()) // SHOUTED words, not acronyms of 2–3 letters
-    .replace(/:\s*/g, ', ').replace(/\s*—\s*|\s+–\s+/g, ', ').replace(/\s+/g, ' ').trim();
+    .replace(/:\s*/g, ', ').replace(/\s*—\s*|\s+–\s+/g, ' ').replace(/\s+/g, ' ').trim();
   if (s && !/[.!?…]$/.test(s)) s += '.';
   return s;
 }
-function direction(o: { base: string; tone: string; accent: string; pace: string; emotion: number; say: { w: string; say: string }[] }) {
+function direction(o: { base: string; tone: string; accent: string; pace: string; emotion: number; say: { w: string; say: string }[]; character?: string; traits?: string; brand?: string }) {
   const emo = o.emotion >= 2 ? 'Be very expressive: big but believable feeling, real emphasis on the key words.' : o.emotion <= 0 ? 'Keep emotion understated and natural.' : 'Use natural, clearly felt emotion and emphasis.';
   return [
     `Voice: ${o.base}${o.accent ? `, with a natural ${o.accent} accent` : ''}. Sound like a real person talking, not an announcer or a robot.`,
     `Tone: ${o.tone}.`,
+    ...(o.traits ? [`Character: you are ${o.character || 'the voice'} of ${o.brand || 'the brand'}. Personality and way of speaking: ${o.traits}. Stay in this character on every line.`] : []),
     `Delivery: this is the voice-over of a short social video. ${PACE[o.pace] || PACE.normal} Let sentences flow into each other with natural rises and falls, small breaths, and emphasis on the words that matter. Vary the melody line to line; never read in a flat list voice. ${emo}`,
-    'Each paragraph is one line on screen: finish it, then leave a clear pause of about half a second before the next one.',
+    'Each paragraph is one line on screen. Keep comma pauses very short — just a beat, no more than 0.15 seconds. Between paragraphs, leave a full one-second silence (much longer than any comma pause) so the lines are clearly separate.',
     'Pronunciation: say every word clearly and correctly; read numbers and abbreviations the way a person would say them out loud.' + (o.say.length ? ` Say these exactly as written in the script.` : ''),
   ].join('\n');
 }
@@ -98,13 +99,33 @@ function splitAtPauses(pcm: Int16Array, rate: number, n: number): Int16Array[] |
   let mx = 0; for (let f = 0; f < nf; f++) { let a = 0; for (let i = f * fr; i < (f + 1) * fr; i++) a += pcm[i] * pcm[i]; e[f] = Math.sqrt(a / fr); if (e[f] > mx) mx = e[f]; }
   if (!mx) return null;
   const th = mx * 0.06, gaps: { s: number; e: number }[] = [];
-  let st = -1; for (let f = 0; f < nf; f++) { const q = e[f] < th; if (q && st < 0) st = f; if ((!q || f === nf - 1) && st >= 0) { if (f - st >= 8) gaps.push({ s: st, e: f }); st = -1; } }
-  const inner = gaps.filter((g) => g.s > 5 && g.e < nf - 5);
+  let st = -1; for (let f = 0; f < nf; f++) { const q = e[f] < th; if (q && st < 0) st = f; if ((!q || f === nf - 1) && st >= 0) { if (f - st >= 4) gaps.push({ s: st, e: f }); st = -1; } }
+  const inner = gaps.filter((g) => g.s > 3 && g.e < nf - 3);
   if (inner.length < n - 1) return null;
-  const pick = inner.sort((a, b) => (b.e - b.s) - (a.e - a.s)).slice(0, n - 1).sort((a, b) => a.s - b.s);
+  // Score each gap: length matters, but proximity to an expected split position matters more.
+  // Expected positions: evenly spaced through the audio (1/n, 2/n, ... (n-1)/n).
+  const expected = Array.from({ length: n - 1 }, (_, i) => ((i + 1) / n) * nf);
+  // Greedy: for each expected position, pick the best unused gap nearby.
+  const used = new Set<number>();
+  const pick: typeof gaps = [];
+  for (const ep of expected) {
+    let best = -1, bestScore = -Infinity;
+    for (let g = 0; g < inner.length; g++) {
+      if (used.has(g)) continue;
+      const mid = (inner[g].s + inner[g].e) / 2;
+      const dist = Math.abs(mid - ep) / nf; // 0..1
+      const len = (inner[g].e - inner[g].s);
+      // Score: gap length bonus, minus distance penalty (distance matters more)
+      const score = len * 1.0 - dist * nf * 2.0;
+      if (score > bestScore) { bestScore = score; best = g; }
+    }
+    if (best >= 0) { pick.push(inner[best]); used.add(best); }
+  }
+  if (pick.length < n - 1) return null;
+  pick.sort((a, b) => a.s - b.s);
   const cuts = [0, ...pick.map((g) => Math.round((g.s + g.e) / 2) * fr), pcm.length];
   const out: Int16Array[] = []; for (let i = 0; i < n; i++) out.push(trim(pcm.subarray(cuts[i], cuts[i + 1]), rate));
-  return out.every((c) => c.length > rate * 0.3) ? out : null;
+  return out.every((c) => c.length > rate * 0.25) ? out : null;
 }
 function trim(p: Int16Array, rate: number) {
   let mx = 0; for (let i = 0; i < p.length; i++) mx = Math.max(mx, Math.abs(p[i]));
@@ -191,7 +212,7 @@ Deno.serve(async (req) => {
       if (t.ends.length === lines.length - 1) { const cuts = [0, ...t.ends.map((s) => Math.round(s * RATE)), t.pcm.length]; clips = lines.map((_, i) => trim(t.pcm.subarray(cuts[i], cuts[i + 1]), RATE)); }
       else clips = splitAtPauses(t.pcm, RATE, lines.length);
     } else {
-      const how = direction({ base: ov.base, tone, accent, pace, emotion, say });
+      const how = direction({ base: ov.base, tone, accent, pace, emotion, say, character: clip(body.character, 40), traits: clip(body.traits, 400), brand });
       clips = splitAtPauses(await oaiTake(script, ov.v, how), RATE, lines.length);
       // If the take could not be cut cleanly, read each line on its own (same direction), so every scene still gets its words.
       if (!clips) clips = await Promise.all(lines.map((l) => oaiTake(l, ov.v, how).then((p) => trim(p, RATE))));
