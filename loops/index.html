@@ -2078,7 +2078,7 @@ function dirBeat(c,x,w,i,u,slot,P,B,photo,acc,dark,fam,txt,hl,port,tt){
    picture never makes it jump to a new crop. Each picture gets its own drift. */
 function camOf(ph,tt){if(ph._ck==null)ph._ck=(ph.width*7+ph.height*13)%628/100;var k=ph._ck;return{z:1.07+.07*(.5+.5*Math.sin(tt*.21+k)),px:.38*Math.sin(tt*.13+k),py:.18*Math.sin(tt*.17+k*1.7)}}
 /* 2026-12-08: a soft dark band behind words that sit over a bright part of a picture, so they always read */
-function dScrim(c,x,w,y,h,a){var pad=h*.45,g=c.createLinearGradient(0,y-pad,0,y+h+pad);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(.3,'rgba(0,0,0,'+a+')');g.addColorStop(.7,'rgba(0,0,0,'+a+')');g.addColorStop(1,'rgba(0,0,0,0)');c.save();c.fillStyle=g;c.fillRect(x,y-pad,w,h+pad*2);c.restore()}
+function dScrim(c,x,w,y,h,a){if(VLC&&VLC.text==='off')return;var pad=h*.45,g=c.createLinearGradient(0,y-pad,0,y+h+pad);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(.3,'rgba(0,0,0,'+a+')');g.addColorStop(.7,'rgba(0,0,0,'+a+')');g.addColorStop(1,'rgba(0,0,0,0)');c.save();c.fillStyle=g;c.fillRect(x,y-pad,w,h+pad*2);c.restore()}
 /* how a line arrives: applied around the whole beat */
 function dirArrive(c,x,w,B,u,ph){
  var e=dEase(u/.5),inb=1-e,fa=ph?1:0; /* 2026-12-08: a full picture never fades in over grey (it looked washed out); it moves in at full strength */
@@ -2295,6 +2295,8 @@ setInterval(function(){if(!S.recording)try{sfxRender()}catch(e){}},600);
 /* 2026-12-08 voice-over: one spoken clip per line of the script, each starting with its scene (sped up a little if a
    line runs long), mixed over the music, which drops under the voice. Clips arrive with the video's plan. */
 var VOX={clips:null,tok:0,sig:'',want:false,buf:null};
+/* 2026-12-09: words on screen for a short video: big (default), subtitles only, or none while the voice says them */
+function wordsApply(){if(BI.ad&&BI.ad.words&&BI.ad.words!=='show')vlState().all.text=BI.ad.words==='hide'?'off':'caption'}
 function voxLoad(list){
  VOX.clips=null;VOX.sig='';VOX.buf=null;VOX.want=!!(list&&list.length);if(!VOX.want)return;
  var OC=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!OC){VOX.want=false;return}
@@ -2338,7 +2340,7 @@ function vlBeat(i,B,hasPhoto){
  var o={lay:vlPick(i,'lay'),tr:vlPick(i,'tr'),bg:vlPick(i,'bg'),art:vlPick(i,'art'),text:vlPick(i,'text'),masc:vlPick(i,'masc'),fx:vlPick(i,'fx')};
  if(o.lay==='auto')o.lay=B.lay;if(o.tr==='auto')o.tr=B.tr;if(o.bg==='auto')o.bg=B.bgv||'blobs';if(o.fx==='auto')o.fx=B.fxv||'none';
  var pic=hasPhoto&&o.art!=='off';
- if(o.text==='off'&&!pic)o.text='auto'; /* a scene with no words and no picture says nothing */
+ if(o.text==='off'&&!pic&&!(BI.ad&&BI.ad.voice&&BI.ad.voice.length))o.text='auto'; /* a scene with no words, no picture and no voice says nothing */
  /* stacked words draw their own type, so a caption or no-text scene uses a picture or bands instead */
  if(o.lay==='stack'&&(o.text==='off'||o.text==='caption'))o.lay=pic?'bleed':'bars';
  var thm=DIR.plan?vthFor(DIR.plan):null;o.ts=vlPick(i,'ts');if(o.ts==='auto')o.ts=thm?thm.ts:'pill';o.fw=thm?thm.fw:800;o.up=thm?thm.up:false;
@@ -2551,7 +2553,7 @@ if(EMB){
    else if(m.design){
     var tpl=pickTemplate(m.brandName,m.sku);_tplActive=tpl;
     var d=Object.assign({},m.design,{shape:SHAPES[m.shape]?m.shape:'wide',q:m.q||'std',pan:.5,bk:Object.assign({},S.bk,{logoPos:tpl.logoPos,mascAnim:tpl.mascAnim,mascSide:tpl.mascSide,mascSize:tpl.mascSize}),name:'Reel'});
-    applyLook(d);
+    applyLook(d);wordsApply();
     S.fx=m.design.fx||tpl.fx;$('fx').value=S.fx;setGenre(m.design.genre||tpl.genre);setTex(m.design.texture||tpl.texture);
     S.wpos=tpl.wpos||'bottom';
     S.seed=Date.now()%99999;
@@ -2575,7 +2577,7 @@ if(EMB){
    $('embBrand').textContent=(m.brandName?m.brandName+' · ':'')+(SHAPES[S.shape]||SHAPES.wide).n;
    if(m.auto)autoRecord();
   };
-  BI.lines=(m.lines||[]).filter(Boolean).slice(0,3);BI.ad=m.ad&&m.ad.beats&&m.ad.beats.length?m.ad:null;voxLoad(BI.ad&&BI.ad.voice);var sl=(m.slides||[]).slice(0,4),loaded=[],sdone=0;
+  BI.lines=(m.lines||[]).filter(Boolean).slice(0,3);BI.ad=m.ad&&m.ad.beats&&m.ad.beats.length?m.ad:null;voxLoad(BI.ad&&BI.ad.voice);if(!m.recipe)wordsApply();var sl=(m.slides||[]).slice(0,4),loaded=[],sdone=0;
   var sfin=function(){if(++sdone<sl.length)return;BI.slides=loaded.filter(Boolean);if(BI.ad&&!m.recipe){S.bk.ad=true;S.bk.msg=false;S.bk.post=false;S.words='';$('words').value=''}if(BI.slides.length&&!m.recipe&&!BI.ad){S.bk.post=true;S.bk.msg=false;S.words='';$('words').value=''}fin2()};
   var fin2=function(){if(BI.ad&&!m.recipe){S.bk.ad=true;S.bk.msg=false;S.bk.post=false;S.words='';$('words').value=''}loadImg(A.logo,function(i){BI.logo=i;fin()});loadImg(A.mascot,function(i){BI.masc=i;fin()});BI.poses={};var PZ=A.poses||{};Object.keys(PZ).forEach(function(k){if(/^(idle|wave|point|cheer|think|jump)$/.test(k)&&PZ[k])loadImg(PZ[k],function(i){if(i)BI.poses[k]=i})})};
   if(!sl.length){fin2()}else sl.forEach(function(u,k){loadImg(u,function(i){loaded[k]=i;sfin()})});

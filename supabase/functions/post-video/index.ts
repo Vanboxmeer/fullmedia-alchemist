@@ -20,7 +20,7 @@ function cleanMeta(m: Record<string, unknown>) {
   const shape = ['wide', 'portrait', 'square', 'feed'].includes(String(m.shape)) ? String(m.shape) : 'portrait';
   return {
     kind: m.kind === 'loop' ? 'loop' : 'ad', shape, beats: arr(m.beats, 12, 160), hls: arr(m.hls, 12, 40),
-    cta: clip(m.cta, 40), own: !!m.own, len: Math.max(0, Math.min(3600, Number(m.len) || 0)), genre: clip(m.genre, 24), scene: clip(m.scene, 24),
+    cta: clip(m.cta, 40), own: !!m.own, words: ['show', 'caption', 'hide'].includes(String(m.words)) ? String(m.words) : 'show', len: Math.max(0, Math.min(3600, Number(m.len) || 0)), genre: clip(m.genre, 24), scene: clip(m.scene, 24),
   };
 }
 
