@@ -254,18 +254,20 @@ Deno.serve(async (req) => {
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const today = new Date().toISOString().slice(0, 10);
 
-  const { data: rows, error: e0 } = await db.from('journal_posts').select('slug,title,topic_key,published_at,model');
+  const { data: rows, error: e0 } = await db.from('journal_posts').select('slug,title,topic_key,published_at,model,status');
   if (e0) return json({ error: 'journal_posts table is missing or unreadable: ' + e0.message }, 500);
-  const made = (rows || []).filter((r) => r.published_at === today && r.model).length;
+  const made = (rows || []).filter((r) => r.published_at === today && r.model && r.status === 'published').length;
   if (!body.force && made >= MAX_PER_DAY) return json({ skipped: `already wrote ${made} today` });
 
   const used = new Set((rows || []).map((r) => r.topic_key).filter(Boolean));
+  // 2026-12-11: a topic whose draft missed the checklist is not written again and again (it made 9 near-identical drafts of one topic in 9 days)
+  for (const r of rows || []) if (r.topic_key && String(r.topic_key).startsWith('draft:')) used.add(String(r.topic_key).slice(6));
   const topic = typeof body.topic === 'string' && body.topic.trim()
     ? { key: 'custom-' + slugify(body.topic).slice(0, 40), brief: body.topic.trim().slice(0, 300), cat: 'playbook' }
     : (() => {
         // one connector/automation-loop series post a week; everything else comes from the normal bank
         const weekAgo = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10);
-        const seriesRecent = (rows || []).some((r) => r.topic_key && String(r.topic_key).startsWith('loop-') && String(r.published_at) >= weekAgo);
+        const seriesRecent = (rows || []).some((r) => r.topic_key && /^(draft:)?loop-/.test(String(r.topic_key)) && String(r.published_at) >= weekAgo);
         const series = seriesRecent ? null : TOPICS.find((t) => t.key.startsWith('loop-') && !used.has(t.key));
         return series || TOPICS.find((t) => !t.key.startsWith('loop-') && !used.has(t.key)) || null;
       })();
@@ -309,11 +311,15 @@ Deno.serve(async (req) => {
     feedback = `\n\nYour previous draft was rejected for: ${issues.join('; ')}. Rewrite the whole article and fix every point.`;
   }
   if (!art || 'error' in art) {
-    // Never publish a draft that missed the checklist: keep the last one as a draft for a person to look at.
+    // Never publish a draft that missed the checklist: keep the last one as ONE draft per topic for a person to look at.
+    console.error('journal-writer: draft rejected', topic ? topic.key : 'free', JSON.stringify(issues).slice(0, 900));
     if (lastDraft && !('error' in lastDraft)) {
-      const dslug = (slugify(lastDraft.slug || lastDraft.title) || 'draft-' + today) + '-draft';
       const dcat = lastDraft.cat === 'reach' ? 'reach' : 'playbook';
-      await db.from('journal_posts').insert({ slug: dslug, title: lastDraft.title, dek: lastDraft.dek, tag: 'Playbook', cat: dcat, body: withMid(lastDraft.body_html, dcat, dslug) + CTA(dcat, dslug), read_label: '5 min read', topic_key: 'draft-' + dslug, published_at: today, status: 'draft', model: MODEL });
+      const dkey = topic && !trendLed ? 'draft:' + topic.key : 'draft:free-' + (slugify(lastDraft.slug || lastDraft.title) || today);
+      const old = (rows || []).find((r) => r.topic_key === dkey);
+      const dslug = old ? old.slug : (slugify(lastDraft.slug || lastDraft.title) || 'draft-' + today) + '-draft';
+      const drow = { title: lastDraft.title, dek: lastDraft.dek, tag: 'Playbook', cat: dcat, body: withMid(lastDraft.body_html, dcat, dslug) + CTA(dcat, dslug), read_label: '5 min read', topic_key: dkey, published_at: today, status: 'draft', model: MODEL };
+      if (old) await db.from('journal_posts').update(drow).eq('slug', dslug); else await db.from('journal_posts').insert({ slug: dslug, ...drow });
     }
     return json({ error: 'no draft passed the quality checklist; nothing was published', issues }, 502);
   }
@@ -332,4 +338,4 @@ Deno.serve(async (req) => {
   return json({ ok: true, trendLed, researched: !!trend, slug, title: plain(art.title), url: `https://www.fullmediaalchemist.com/blog/${slug}/` });
 });
 
-// redeploy marker 2026-12-01d
+// redeploy marker 2026-12-11a
