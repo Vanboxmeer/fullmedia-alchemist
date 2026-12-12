@@ -6476,7 +6476,8 @@ function fitCaption(p, k, o = {}) {
 function captionFor(p, k, o = {}) {
   const saved = ((S.platCopy || {})[p.sku] || {})[k];
   const fit = fitCaption(p, k, o);
-  const text = tidyCopy(saved && !o.noTags ? applyMentions(saved, p, k, { tokensOnly: true }).text : fit.text);
+  let text = tidyCopy(saved && !o.noTags ? applyMentions(saved, p, k, { tokensOnly: true }).text : fit.text);
+  if (k === 'x') text = text.replace(/[ \t]*\n[ \t\n]*/g, '\n'); /* X on phones shows blank lines as big gaps: one line break only, no empty lines */
   const max = netMax(k), len = netLen(k, text);
   return { ...fit, text, saved: !!(saved && !o.noTags), max, len, over: !!max && len > max };
 }
