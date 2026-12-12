@@ -121,8 +121,17 @@ const BAD = [
   /\baccording to\b/i,
   /\bexperts?\s+(say|agree|recommend)\b/i,
   /\b(in|by)\s+20(2[0-9]|3[0-9])\b/i,
-  /(?<!(?:\bno|\bnot|\bnever|\bcannot|\bwithout|n['\u2019]t|\bnothing is|\bnone are|\bnot be|\bcan|\bcould|\bshould)\s)\b(?:we guarantee|i guarantee|guaranteed (?:to|results?|success|traffic|sales|growth|rankings?|followers|views|reach)|guarantees? (?:you|results?|success|traffic|sales|growth|rankings?|followers|views|reach))\b/i,
 ];
+
+// 2026-12-12: a sentence that SAYS no one can guarantee results is honest; only flag a sentence that promises one
+const NEGATION = /\b(no|not|never|cannot|nothing|none|neither|nor|without|can'?t|won'?t|don'?t|doesn'?t|isn'?t|aren'?t|wasn'?t|weren'?t|couldn'?t|shouldn'?t|wouldn'?t|unlikely|rarely|avoid|beware|myth|instead of|rather than|false|empty|too good)\b|n['\u2019]t\b/i;
+function guaranteePromise(text: string): string | null {
+  for (const sentence of text.split(/(?<=[.!?])\s+/)) {
+    const m = sentence.match(/\b(?:we guarantee|i guarantee|guaranteed?\s+(?:to|results?|success|traffic|sales|growth|rankings?|followers|views|reach)|guarantees?\s+(?:you|results?|success|traffic|sales|growth|rankings?|followers|views|reach))\b/i);
+    if (m && !NEGATION.test(sentence)) return m[0];
+  }
+  return null;
+}
 const FILLER = /\b(in today'?s|delve|unlock(?:ing)?|game[- ]?chang(?:er|ing)|landscape|tapestry|seamless(?:ly)?|leverag(?:e|ing)|elevate|robust|it'?s important to note|in conclusion|navigate the|in the world of|dive into|ever[- ]evolving)\b/i;
 function qualityProblems(title: string, dek: string, body: string): string[] {
   const out: string[] = [];
@@ -157,6 +166,7 @@ function problems(title: string, dek: string, body: string): string[] {
   if ((body.match(/<h2>/g) || []).length < 3) out.push('needs at least 3 <h2> sections');
   const all = `${title} ${dek} ${plain(body)}`;
   for (const re of BAD) { const m = all.match(re); if (m) out.push(`contains a forbidden claim pattern: "${m[0]}" (no statistics, studies, dated claims or guarantees)`); }
+  const gp = guaranteePromise(all); if (gp) out.push(`contains a forbidden claim pattern: "${gp}" (no statistics, studies, dated claims or guarantees)`);
   out.push(...qualityProblems(title, dek, body));
   return out;
 }
