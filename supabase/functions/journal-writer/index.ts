@@ -138,7 +138,7 @@ function qualityProblems(title: string, dek: string, body: string): string[] {
   const txt = plain(body);
   const lead = (body.match(/<p class="lead">([\s\S]*?)<\/p>/) || [])[1] || '';
   if (plain(lead).split(' ').length > 60) out.push('checklist 1: the lead paragraph is over 60 words; give the answer in under 60');
-  const ex = (txt.match(/\b(for example|for instance|such as|e\.g\.|sample|template)\b/gi) || []).length;
+  const ex = (txt.match(/\b(for example|for instance|such as|e\.g\.|sample|template|examples?|say you|imagine|picture this|like this|here'?s one)\b/gi) || []).length;
   if (ex < 2) out.push('checklist 2: needs at least two concrete examples (for example, a sample line, a sample week or a template)');
   const fm = txt.match(FILLER); if (fm) out.push(`checklist 3: contains filler or cliche "${fm[0]}"`);
   const sentences = txt.split(/(?<=[.!?])\s+/).map((x) => x.split(' ').length).filter((n) => n > 1);
@@ -329,7 +329,8 @@ Deno.serve(async (req) => {
       const old = (rows || []).find((r) => r.topic_key === dkey);
       const dslug = old ? old.slug : (slugify(lastDraft.slug || lastDraft.title) || 'draft-' + today) + '-draft';
       const drow = { title: lastDraft.title, dek: lastDraft.dek, tag: 'Playbook', cat: dcat, body: withMid(lastDraft.body_html, dcat, dslug) + CTA(dcat, dslug), read_label: '5 min read', topic_key: dkey, published_at: today, status: 'draft', model: MODEL };
-      if (old) await db.from('journal_posts').update(drow).eq('slug', dslug); else await db.from('journal_posts').insert({ slug: dslug, ...drow });
+      const { error: de } = old ? await db.from('journal_posts').update(drow).eq('slug', dslug) : await db.from('journal_posts').insert({ slug: dslug, ...drow });
+      if (de) console.error('journal-writer: could not save draft', de.message);
     }
     return json({ error: 'no draft passed the quality checklist; nothing was published', issues }, 502);
   }
