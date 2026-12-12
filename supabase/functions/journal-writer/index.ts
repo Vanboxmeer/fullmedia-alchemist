@@ -121,7 +121,7 @@ const BAD = [
   /\baccording to\b/i,
   /\bexperts?\s+(say|agree|recommend)\b/i,
   /\b(in|by)\s+20(2[0-9]|3[0-9])\b/i,
-  /\bguarantee[sd]?\b/i,
+  /(?<!(?:\bno|\bnot|\bnever|\bcannot|\bwithout|n['\u2019]t|\bnothing is|\bnone are|\bnot be|\bcan|\bcould|\bshould)\s)\b(?:we guarantee|i guarantee|guaranteed (?:to|results?|success|traffic|sales|growth|rankings?|followers|views|reach)|guarantees? (?:you|results?|success|traffic|sales|growth|rankings?|followers|views|reach))\b/i,
 ];
 const FILLER = /\b(in today'?s|delve|unlock(?:ing)?|game[- ]?chang(?:er|ing)|landscape|tapestry|seamless(?:ly)?|leverag(?:e|ing)|elevate|robust|it'?s important to note|in conclusion|navigate the|in the world of|dive into|ever[- ]evolving)\b/i;
 function qualityProblems(title: string, dek: string, body: string): string[] {
@@ -294,7 +294,7 @@ Deno.serve(async (req) => {
   let feedback = '';
   let art: Awaited<ReturnType<typeof callClaude>> | null = null; let issues: string[] = [];
   let lastDraft: Awaited<ReturnType<typeof callClaude>> | null = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     const r = await callClaude(baseUser + feedback);
     if ('error' in r) { issues = [r.error]; continue; }
     const cleaned = sanitize(r.body_html, hrefs);
