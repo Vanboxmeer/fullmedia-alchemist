@@ -3560,6 +3560,11 @@ function imageFileName(p, i, n) {
   const base = brand && !title.startsWith(brand) ? `${brand}-${title}` : title;
   return `${base}${n > 1 ? `-slide-${i + 1}-of-${n}` : ''}.png`;
 }
+function videoFileName(p, ext, suffix) {
+  const brand = seoSlug(p.brand || S.brand, 30), title = seoSlug(postTitle(p), 60) || seoSlug(p.sku, 20) || 'post';
+  const base = brand && !title.startsWith(brand) ? `${brand}-${title}` : title;
+  return `${base}-video${suffix ? '-' + suffix : ''}.${ext || 'mp4'}`;
+}
 function imageAlt(p, i, n) {
   return [postTitle(p), n > 1 ? `slide ${i + 1} of ${n}` : '', p.brand || S.brand].filter(Boolean).join(' – ');
 }
@@ -4077,10 +4082,10 @@ async function paintLoopBlock(root, p) {
   const hasVc = lm.kind === 'ad' && lm.beats && lm.beats.length ? !!(await voiceGet(p.sku)) : false;
   const vBtn = lm.kind === 'ad' && lm.beats && lm.beats.length ? `<button type="button" class="btn btn-ghost btn-sm" data-lo="voice" title="Voice, words on screen, tone and accent">🎙 ${hasVc ? 'Voice & words' : 'Add a voice-over'}</button>` : '';
   if (!(v && v.blob) && cloud) {
-    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">saved to your account</span></div><video controls loop playsinline preload="metadata"${posterGet(p.sku) ? ` poster="${posterGet(p.sku)}"` : ''} src="${esc(cloud)}" style="width:100%;max-height:380px;border-radius:12px;background:#000"></video><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><a class="btn btn-gold btn-sm" href="${esc(cloud)}" target="_blank" rel="noopener" download>Download video</a><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Edit the ${lm.kind === 'ad' ? 'video' : 'reel'}</button><button type="button" class="btn btn-ghost btn-sm" data-lo="redo">Make it again</button>${vBtn}</div>`;
+    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">saved to your account</span></div><video controls loop playsinline preload="metadata"${posterGet(p.sku) ? ` poster="${posterGet(p.sku)}"` : ''} src="${esc(cloud)}" style="width:100%;max-height:380px;border-radius:12px;background:#000"></video><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><a class="btn btn-gold btn-sm" href="${esc(cloud)}" target="_blank" rel="noopener" download="${esc(videoFileName(p, 'mp4'))}" data-vdl="1">Download video</a><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Edit the ${lm.kind === 'ad' ? 'video' : 'reel'}</button><button type="button" class="btn btn-ghost btn-sm" data-lo="redo">Make it again</button>${vBtn}</div>`;
   } else if (v && v.blob) {
     const url = URL.createObjectURL(v.blob);
-    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">${(v.size / 1048576).toFixed(1)} MB · ${cloud ? 'saved to your account' : 'on this device only'}</span></div><video controls loop playsinline preload="metadata"${posterGet(p.sku) ? ` poster="${posterGet(p.sku)}"` : ''} src="${url}" style="width:100%;max-height:380px;border-radius:12px;background:#000"></video><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><a class="btn btn-gold btn-sm" download="${esc(v.name || 'reel.mp4')}" href="${url}">Download video</a><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Edit the ${lm.kind === 'ad' ? 'video' : 'reel'}</button><button type="button" class="btn btn-ghost btn-sm" data-lo="redo">Make it again</button>${vBtn}</div>`;
+    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">${(v.size / 1048576).toFixed(1)} MB · ${cloud ? 'saved to your account' : 'on this device only'}</span></div><video controls loop playsinline preload="metadata"${posterGet(p.sku) ? ` poster="${posterGet(p.sku)}"` : ''} src="${url}" style="width:100%;max-height:380px;border-radius:12px;background:#000"></video><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><a class="btn btn-gold btn-sm" download="${esc(videoFileName(p, (v.blob && /webm/.test(v.blob.type || v.type || '')) ? 'webm' : 'mp4'))}" href="${url}">Download video</a><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Edit the ${lm.kind === 'ad' ? 'video' : 'reel'}</button><button type="button" class="btn btn-ghost btn-sm" data-lo="redo">Make it again</button>${vBtn}</div>`;
   } else {
     blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">not made yet</span></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-gold btn-sm" data-lo="make">Make the ${lm.kind === 'ad' ? 'video' : 'reel'} (${lm.kind === 'ad' && lm.beats ? adDuration(lm.beats.length) : 15} s)</button><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Customize first</button></div>`;
   }
@@ -4089,6 +4094,9 @@ async function paintLoopBlock(root, p) {
       vv.onloadedmetadata = () => { try { vv.currentTime = Math.min(2, (vv.duration || 4) * 0.4); } catch (e) {} };
       vv.onseeked = () => { try { const k = Math.min(1, 520 / Math.max(vv.videoWidth, vv.videoHeight)), c = document.createElement('canvas'); c.width = Math.round(vv.videoWidth * k); c.height = Math.round(vv.videoHeight * k); c.getContext('2d').drawImage(vv, 0, 0, c.width, c.height); posterSet(p.sku, c.toDataURL('image/jpeg', 0.82)); } catch (e) {} URL.revokeObjectURL(vv.src); };
     } catch (e) {} }
+  blk.querySelectorAll('a[data-vdl]').forEach((el) => el.addEventListener('click', async (e) => { /* cross-site links ignore the download name, so fetch it and save it under the SEO name */
+    e.preventDefault(); try { const r = await fetch(el.href); if (!r.ok) throw 0; vDownload(await r.blob(), el.getAttribute('download') || 'video.mp4'); } catch (x) { window.open(el.href, '_blank', 'noopener'); }
+  }));
   blk.querySelectorAll('[data-lo]').forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation();
     if (b.dataset.lo === 'voice') { /* 2026-12-09: add or change the voice and the words on screen of a video you already have */
       voiceLoad(); const before = { voice: S.vopt.voice, k: JSON.stringify(voiceParams()) };
@@ -4626,7 +4634,7 @@ async function vsAiPanel(el, s, p, slides) {
           : j.state === 'running' ? '<span class="muted small">Making it… about a minute or two.</span>'
           : `<button type="button" class="btn btn-sm btn-ghost" data-go="${x.n}">${icons.spark} Animate (${costNote})</button>${j.state === 'failed' && j.error ? `<span class="muted small">${esc(j.error)}</span>` : ''}`}</div>`; }).join('') : ''}`;
     $$('[data-go]', box).forEach((b) => b.onclick = () => start(+b.dataset.go));
-    $$('[data-dl]', box).forEach((b) => b.onclick = () => { const j = jobs[b.dataset.dl]; if (j && j.video_url) dl(j.video_url, (String(p.sku) + '-slide-' + b.dataset.dl + '.mp4')); });
+    $$('[data-dl]', box).forEach((b) => b.onclick = () => { const j = jobs[b.dataset.dl]; if (j && j.video_url) dl(j.video_url, videoFileName(p, 'mp4', 'clip-' + b.dataset.dl)); });
   };
   const poll = (n) => {
     clearTimeout(timers[n]);
@@ -4733,7 +4741,7 @@ async function openVideoStudio(p, mode) {
         $('#vsSave', el).hidden = false; s.msg('Done. Watch it, then download it.'); mk.textContent = 'Make it again'; mk.disabled = false;
       } catch (err) { s.msg(''); bar.hidden = true; mk.disabled = false; toast('The video couldn’t be made in this browser: ' + (err && err.message ? err.message : 'unsupported') + '. Try Chrome or Edge.', 'err', 9000); }
     };
-    $('#vsSave', el).onclick = () => { if (made) vDownload(made.blob, (String(p.post_idea || p.sku).replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 40) || p.sku) + '.' + made.ext); };
+    $('#vsSave', el).onclick = () => { if (made) vDownload(made.blob, videoFileName(p, made.ext)); };
   } else {
     const sl = $('#vsSl', el);
     sl.innerHTML = slides.map((x, i) => `<button type="button" data-i="${i}" aria-pressed="${i === 0}">Slide ${x.n}</button>`).join('');
@@ -4751,7 +4759,7 @@ async function openVideoStudio(p, mode) {
           for (const g of [false, true]) { vPrepared(cx, br, slides, tl, x.n, g); files.push({ name: `slide-${x.n}-${g ? 'with-slots' : 'clean'}.png`, data: new Uint8Array(await (await toPng(cc)).arrayBuffer()) }); }
         }
         files.push({ name: 'slot-sheet.txt', data: new TextEncoder().encode(vSlotSheet(plan, tl, slides)) });
-        vDownload(makeZip(files), (String(p.post_idea || p.sku).replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 40) || p.sku) + '-prepared.zip');
+        vDownload(makeZip(files), videoFileName(p, 'zip', 'prepared-slides').replace('-video-', '-'));
         s.msg('Downloaded.');
       } catch (err) { s.msg(''); toast('Could not make the download: ' + (err && err.message ? err.message : 'try again'), 'err', 8000); }
       z.disabled = false;

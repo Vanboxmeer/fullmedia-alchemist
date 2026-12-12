@@ -1317,6 +1317,13 @@ $('lib').addEventListener('click',function(e){
  else if(a==='playvid'||a==='dlvid'){idbAll('video').then(function(all){var x=all.filter(function(q){return q.id===id})[0];if(x)showVideo(x.blob,x.name,a==='dlvid')})}
  else if(a==='delvid'){idbDel('video',id).then(renderLib)}
 });
+function seoSlug(t,max){return String(t||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,max||60).replace(/-+$/g,'')}
+/* SEO file name for a saved video: brand-post-title-video.mp4 (same idea as the image names); standalone studio keeps the old name */
+function seoVideoName(ext,fallback){
+ var m=window.EMBX||{},b=seoSlug(m.brandName,30),t=seoSlug((m.words&&m.words[0])||'',60);
+ if(!t&&!b)return fallback;
+ var base=b&&t.indexOf(b)!==0?(t?b+'-'+t:b):t;
+ return base+'-video.'+ext}
 function showVideo(blob,name,download){
  var url=URL.createObjectURL(blob),dl=$('dl');dl.innerHTML='';
  var a=document.createElement('a');a.href=url;a.download=name;a.textContent='Download '+name+' ('+fmtMB(blob.size)+')';dl.appendChild(a);
@@ -1346,7 +1353,7 @@ $('make').addEventListener('click',function(){
   S.recording=false;btn.disabled=false;$('recTag').classList.remove('on');
   var wasPlaying=AU.playing;stopSound();if(AU.master&&AU.ctx){try{AU.master.gain.cancelScheduledValues(AU.ctx.currentTime);AU.master.gain.setValueAtTime(.9,AU.ctx.currentTime)}catch(e){}}
   var type=(rec.mimeType||mime||'video/webm').split(';')[0],ext=type.indexOf('mp4')>-1?'mp4':'webm';
-  var blob=new Blob(chunks,{type:type}),name='alchemist-loop-'+S.scene+'-'+(S.shape||'wide')+'-'+L+'s.'+ext;
+  var blob=new Blob(chunks,{type:type}),name=seoVideoName(ext,'alchemist-loop-'+S.scene+'-'+(S.shape||'wide')+'-'+L+'s.'+ext);
   showVideo(blob,name,false);
   idbPut('video',{id:'v'+Date.now(),name:name,at:Date.now(),blob:blob,size:blob.size,type:type,sku:(window.EMBX&&EMBX.sku)||'',look:snapshot()}).then(function(){if(window.EMBX&&EMBX.sku){idbAll('video').then(function(all){all.filter(function(v){return v.sku===EMBX.sku}).slice(1).forEach(function(v){idbDel('video',v.id)})}).then(function(){renderLib();if(window.__embNotify)window.__embNotify({type:'loops-recorded',sku:EMBX.sku,name:name,size:blob.size,poster:S._poster||''})})}else renderLib();setStatus((ext==='mp4'?'Done. ':'Done (WebM; Chrome on a computer saves MP4). ')+'Saved in your library too.')}).catch(function(){setStatus('Done. (Could not keep a copy in the library on this browser.)')});
  };
@@ -2562,7 +2569,7 @@ function fxYield(fn){if(!_fxCh){_fxCh=new MessageChannel();_fxCh.port1.onmessage
 function fxPoster(){try{var pk=Math.min(1,520/Math.max(cv.width,cv.height)),pc=document.createElement('canvas');pc.width=Math.round(cv.width*pk);pc.height=Math.round(cv.height*pk);pc.getContext('2d').drawImage(cv,0,0,pc.width,pc.height);S._poster=pc.toDataURL('image/jpeg',.82)}catch(e){}}
 function fxDone(blob){
  S.recording=false;$('make').disabled=false;$('recTag').classList.remove('on');
- var L=S.loop,name='alchemist-loop-'+S.scene+'-'+(S.shape||'wide')+'-'+L+'s.mp4',type='video/mp4';
+ var L=S.loop,name=seoVideoName('mp4','alchemist-loop-'+S.scene+'-'+(S.shape||'wide')+'-'+L+'s.mp4'),type='video/mp4';
  showVideo(blob,name,false);
  idbPut('video',{id:'v'+Date.now(),name:name,at:Date.now(),blob:blob,size:blob.size,type:type,sku:(window.EMBX&&EMBX.sku)||'',look:snapshot()}).then(function(){if(window.EMBX&&EMBX.sku){idbAll('video').then(function(all){all.filter(function(v){return v.sku===EMBX.sku}).slice(1).forEach(function(v){idbDel('video',v.id)})}).then(function(){renderLib();if(window.__embNotify)window.__embNotify({type:'loops-recorded',sku:EMBX.sku,name:name,size:blob.size,poster:S._poster||''})})}else renderLib();setStatus('Done. MP4, '+fmtMB(blob.size)+'. Saved in your library too.')}).catch(function(){setStatus('Done. (Could not keep a copy in the library on this browser.)')});
 }
