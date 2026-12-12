@@ -2,8 +2,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { encodeBase64, decodeBase64 } from 'jsr:@std/encoding/base64';
 
 // video-voice (v2, 2026-12-09): a voice-over for a short video that sounds like a real person.
-//  - The whole script is read in ONE take, so the voice flows from line to line with natural intonation, then the take is
-//    cut at its pauses into one clip per on-screen line (each line still starts with its scene).
+//  - Every line of the script is spoken as its own clip (a few at a time), so each line starts with its scene and none can go missing or be cut in the wrong place.
 //  - Choice of voice, tone, accent, pace and emotion, plus "say it like" fixes for brand names and words.
 //  - Text is cleaned for speech first (symbols, links, hashtags, all-caps words, colons), so it is pronounced well.
 //  - Studio voices (ElevenLabs) are used when ELEVENLABS_API_KEY is set; otherwise OpenAI's speech model (the key the app has).
@@ -79,7 +78,7 @@ function direction(o: { base: string; tone: string; accent: string; pace: string
     `Tone: ${o.tone}.`,
     ...(o.traits ? [`Character: you are ${o.character || 'the voice'} of ${o.brand || 'the brand'}. Personality and way of speaking: ${o.traits}. Stay in this character on every line.`] : []),
     `Delivery: this is the voice-over of a short social video. ${PACE[o.pace] || PACE.normal} Let sentences flow into each other with natural rises and falls, small breaths, and emphasis on the words that matter. Vary the melody line to line; never read in a flat list voice. ${emo}`,
-    'Each paragraph is one line on screen. Keep comma pauses very short — just a beat, no more than 0.15 seconds. Between paragraphs, leave a full one-second silence (much longer than any comma pause) so the lines are clearly separate.',
+    'You are given ONE line of the video at a time. Say it as one complete, smooth thought from start to end. Commas are only the tiniest beat. Never leave a long silence, not at the start, in the middle or at the end.',
     'Pronunciation: say every word clearly and correctly; read numbers and abbreviations the way a person would say them out loud.' + (o.say.length ? ` Say these exactly as written in the script.` : ''),
   ].join('\n');
 }
@@ -92,45 +91,22 @@ function wav(pcm: Int16Array, rate: number) {
   new Int16Array(b, 44).set(pcm);
   return 'data:audio/wav;base64,' + encodeBase64(new Uint8Array(b));
 }
-// Cut one take into n clips at its n-1 longest pauses.
-function splitAtPauses(pcm: Int16Array, rate: number, n: number): Int16Array[] | null {
-  if (n <= 1) return [trim(pcm, rate)];
-  const fr = Math.round(rate * 0.02), nf = Math.floor(pcm.length / fr), e = new Float32Array(nf);
-  let mx = 0; for (let f = 0; f < nf; f++) { let a = 0; for (let i = f * fr; i < (f + 1) * fr; i++) a += pcm[i] * pcm[i]; e[f] = Math.sqrt(a / fr); if (e[f] > mx) mx = e[f]; }
-  if (!mx) return null;
-  const th = mx * 0.06, gaps: { s: number; e: number }[] = [];
-  let st = -1; for (let f = 0; f < nf; f++) { const q = e[f] < th; if (q && st < 0) st = f; if ((!q || f === nf - 1) && st >= 0) { if (f - st >= 4) gaps.push({ s: st, e: f }); st = -1; } }
-  const inner = gaps.filter((g) => g.s > 3 && g.e < nf - 3);
-  if (inner.length < n - 1) return null;
-  // Score each gap: length matters, but proximity to an expected split position matters more.
-  // Expected positions: evenly spaced through the audio (1/n, 2/n, ... (n-1)/n).
-  const expected = Array.from({ length: n - 1 }, (_, i) => ((i + 1) / n) * nf);
-  // Greedy: for each expected position, pick the best unused gap nearby.
-  const used = new Set<number>();
-  const pick: typeof gaps = [];
-  for (const ep of expected) {
-    let best = -1, bestScore = -Infinity;
-    for (let g = 0; g < inner.length; g++) {
-      if (used.has(g)) continue;
-      const mid = (inner[g].s + inner[g].e) / 2;
-      const dist = Math.abs(mid - ep) / nf; // 0..1
-      const len = (inner[g].e - inner[g].s);
-      // Score: gap length bonus, minus distance penalty (distance matters more)
-      const score = len * 1.0 - dist * nf * 2.0;
-      if (score > bestScore) { bestScore = score; best = g; }
-    }
-    if (best >= 0) { pick.push(inner[best]); used.add(best); }
-  }
-  if (pick.length < n - 1) return null;
-  pick.sort((a, b) => a.s - b.s);
-  const cuts = [0, ...pick.map((g) => Math.round((g.s + g.e) / 2) * fr), pcm.length];
-  const out: Int16Array[] = []; for (let i = 0; i < n; i++) out.push(trim(pcm.subarray(cuts[i], cuts[i + 1]), rate));
-  return out.every((c) => c.length > rate * 0.25) ? out : null;
-}
 function trim(p: Int16Array, rate: number) {
   let mx = 0; for (let i = 0; i < p.length; i++) mx = Math.max(mx, Math.abs(p[i]));
   const th = mx * 0.04; let a = 0, b = p.length - 1; while (a < b && Math.abs(p[a]) < th) a++; while (b > a && Math.abs(p[b]) < th) b--;
-  const pad = Math.round(rate * 0.06); return p.slice(Math.max(0, a - pad), Math.min(p.length, b + pad));
+  const pad = Math.round(rate * 0.06); return fade(p.slice(Math.max(0, a - pad), Math.min(p.length, b + pad)), rate);
+}
+// short fade in and out so a clip never clicks where it starts or ends
+function fade(p: Int16Array, rate: number) {
+  const n = Math.min(Math.round(rate * 0.012), p.length >> 1);
+  for (let i = 0; i < n; i++) { const g = i / n; p[i] = Math.round(p[i] * g); p[p.length - 1 - i] = Math.round(p[p.length - 1 - i] * g); }
+  return p;
+}
+// run a task per item, a few at a time, keeping the order
+async function pool<T, R>(items: T[], size: number, f: (x: T, i: number) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length); let next = 0;
+  await Promise.all(Array.from({ length: Math.min(size, items.length) }, async () => { while (next < items.length) { const i = next++; out[i] = await f(items[i], i); } }));
+  return out;
 }
 const toPcm = (u8: Uint8Array) => new Int16Array(u8.buffer.slice(u8.byteOffset, u8.byteOffset + (u8.byteLength & ~1)));
 
@@ -142,17 +118,18 @@ async function oaiTake(text: string, voice: string, how: string): Promise<Int16A
   if (!r.ok) throw new Error('voice ' + r.status);
   return toPcm(new Uint8Array(await r.arrayBuffer()));
 }
-async function elTake(text: string, id: string, emotion: number, pace: string): Promise<{ pcm: Int16Array; ends: number[] }> {
-  const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${id}/with-timestamps?output_format=pcm_24000`, {
+async function oaiLine(text: string, voice: string, how: string, i: number, n: number, prev?: string): Promise<Int16Array> {
+  const ctx = how + `\nThis is line ${i + 1} of ${n} of the video.` + (prev ? ` The line before it was: "${prev.slice(0, 160)}". Carry on naturally from it, with its own melody.` : ' Start the video with a lively, inviting first line.');
+  return oaiTake(text, voice, ctx);
+}
+async function elLine(text: string, id: string, emotion: number, pace: string, prev?: string, next?: string): Promise<Int16Array> {
+  const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${id}?output_format=pcm_24000`, {
     method: 'POST', headers: { 'xi-api-key': EL_KEY, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(60000),
-    body: JSON.stringify({ text, model_id: 'eleven_multilingual_v2', voice_settings: { stability: emotion >= 2 ? 0.3 : emotion <= 0 ? 0.65 : 0.45, similarity_boost: 0.8, style: emotion >= 2 ? 0.55 : emotion <= 0 ? 0.1 : 0.3, use_speaker_boost: true, speed: pace === 'slow' ? 0.92 : pace === 'fast' ? 1.08 : 1 } }),
+    body: JSON.stringify({ text, model_id: 'eleven_multilingual_v2', previous_text: prev || undefined, next_text: next || undefined,
+      voice_settings: { stability: emotion >= 2 ? 0.3 : emotion <= 0 ? 0.65 : 0.45, similarity_boost: 0.8, style: emotion >= 2 ? 0.55 : emotion <= 0 ? 0.1 : 0.3, use_speaker_boost: true, speed: pace === 'slow' ? 0.92 : pace === 'fast' ? 1.08 : 1 } }),
   });
   if (!r.ok) throw new Error('studio voice ' + r.status);
-  const j = await r.json();
-  const al = j.alignment || {}, chars: string[] = al.characters || [], ends: number[] = al.character_end_times_seconds || [];
-  // the end time of each paragraph break = where the next line begins
-  const cut: number[] = []; for (let i = 0; i < chars.length - 1; i++) if (chars[i] === '\n' && chars[i + 1] === '\n') cut.push(ends[i]);
-  return { pcm: toPcm(decodeBase64(j.audio_base64)), ends: cut };
+  return toPcm(new Uint8Array(await r.arrayBuffer()));
 }
 
 Deno.serve(async (req) => {
@@ -205,19 +182,13 @@ Deno.serve(async (req) => {
   };
   const RATE = 24000;
   try {
-    const script = lines.join('\n\n');
-    let clips: Int16Array[] | null = null;
-    if (studio) {
-      const t = await elTake(script, ELV[vkey].id, emotion, pace);
-      if (t.ends.length === lines.length - 1) { const cuts = [0, ...t.ends.map((s) => Math.round(s * RATE)), t.pcm.length]; clips = lines.map((_, i) => trim(t.pcm.subarray(cuts[i], cuts[i + 1]), RATE)); }
-      else clips = splitAtPauses(t.pcm, RATE, lines.length);
-    } else {
-      const how = direction({ base: ov.base, tone, accent, pace, emotion, say, character: clip(body.character, 40), traits: clip(body.traits, 400), brand });
-      clips = splitAtPauses(await oaiTake(script, ov.v, how), RATE, lines.length);
-      // If the take could not be cut cleanly, read each line on its own (same direction), so every scene still gets its words.
-      if (!clips) clips = await Promise.all(lines.map((l) => oaiTake(l, ov.v, how).then((p) => trim(p, RATE))));
-    }
-    if (!clips) throw new Error('split');
+    // Every line is its own take, so a line can never be cut in the wrong place, go missing or slide out of step with its scene.
+    const how = direction({ base: ov.base, tone, accent, pace, emotion, say, character: clip(body.character, 40), traits: clip(body.traits, 400), brand });
+    const once = async (i: number): Promise<Int16Array> => {
+      const pcm = studio ? await elLine(lines[i], ELV[vkey].id, emotion, pace, lines[i - 1], lines[i + 1]) : await oaiLine(lines[i], ov.v, how, i, lines.length, lines[i - 1]);
+      const cl = trim(pcm, RATE); if (cl.length < RATE * 0.25) throw new Error('short'); return cl;
+    };
+    const clips = await pool(lines, studio ? 3 : 4, async (_l, i) => { try { return await once(i); } catch (_e) { await new Promise((r) => setTimeout(r, 700)); return await once(i); } });
     return json({ ok: true, clips: clips.map((c) => wav(c, RATE)), charged, studio });
   } catch (_e) {
     await refund('voice_failed');

@@ -157,9 +157,15 @@ input[type=number]{width:100%;background:var(--ground-3);color:var(--paper);bord
 
 <div class="sub"><h3>Sound</h3>
 <div class="row">
-<div><label for="genre">Beat style</label><select id="genre"><option value="none">No beat</option></select></div>
-<div><label for="tex">Texture</label><select id="tex"><option value="none">None</option><option value="ocean">Ocean waves</option><option value="rain">Rain</option><option value="vinyl">Vinyl crackle</option><option value="wind">Soft wind</option></select></div>
+<div><label for="genre">Music</label><select id="genre"><option value="none">No music</option></select></div>
+<div><label for="tex">Background ambience</label><select id="tex"><option value="none">None</option><option value="ocean">Ocean waves</option><option value="rain">Rain</option><option value="vinyl">Vinyl crackle</option><option value="wind">Soft wind</option></select></div>
 </div>
+<div class="row"><div><label for="musicVol">Music volume <b id="musicVolVal">90</b></label><input type="range" id="musicVol" min="0" max="100" value="90"></div>
+<div id="voxVolRow" style="display:none"><label for="voxVol">Voice volume <b id="voxVolVal">90</b></label><input type="range" id="voxVol" min="0" max="100" value="90"></div></div>
+<label class="pl chk"><input type="checkbox" id="sfxOn" checked> Sound effects on scene changes</label>
+<div class="bar"><button class="btn go" id="muteAll" type="button">Mute everything</button><button class="btn" id="soundBtn" type="button">Sound on</button><button class="btn" id="shuffle" type="button">New variation</button></div>
+<div class="note" id="bpmInfo"></div>
+<details class="dt"><summary>More sound options</summary>
 <details class="dt"><summary>Design the beat yourself</summary>
 <label for="bBpm">Tempo <b id="bBpmVal">Auto</b></label><input type="range" id="bBpm" min="50" max="170" value="100"><div class="bar" style="margin-top:6px"><button class="btn" id="bBpmAuto" type="button">Auto tempo</button></div>
 <p class="note">Tempo snaps to the nearest speed that fits your loop exactly. Longer loops give finer steps.</p>
@@ -171,20 +177,20 @@ input[type=number]{width:100%;background:var(--ground-3);color:var(--paper);bord
 <div><label for="bHat">Hi-hats</label><select id="bHat"><option value="">Style default</option><option value="off">Off-beat</option><option value="8ths">Steady</option><option value="16ths">Fast</option><option value="none">None</option></select></div></div>
 <div class="row"><div><label for="bSnare">Snare or clap</label><select id="bSnare"><option value="">Style default</option><option value="off">Off</option></select></div><div></div></div>
 </details>
-<div class="bar"><button class="btn" id="noSound" type="button">No sound (visuals only)</button><button class="btn" id="shuffle" type="button">New variation</button><button class="btn" id="soundBtn" type="button">Sound on</button></div>
-<div class="note" id="bpmInfo"></div>
+<label for="audio">Your own audio <span class="hint">(optional, plays under the voice, at the music volume)</span></label>
+<input type="file" id="audio" accept="audio/*">
+<div class="bar"><button class="btn" id="noSound" type="button">Remove all sound (visuals only)</button><button class="btn" id="dlWav" type="button">Download beat (WAV)</button><button class="btn" id="saveBeat" type="button">Save beat to library</button></div>
+<div style="display:none">
 <div class="mix">
 <div><label for="mix_drums">Drums</label><input type="range" id="mix_drums" min="0" max="100" value="90"></div>
 <div><label for="mix_bass">Bass</label><input type="range" id="mix_bass" min="0" max="100" value="45"></div>
 <div><label for="mix_chords">Chords</label><input type="range" id="mix_chords" min="0" max="100" value="80"></div>
 <div><label for="mix_texture">Texture</label><input type="range" id="mix_texture" min="0" max="100" value="60"></div>
 </div>
-<label for="audio">Your own audio <span class="hint">(optional, plays over the beat)</span></label>
-<input type="file" id="audio" accept="audio/*">
 <label for="mix_user">Your audio level</label><input type="range" id="mix_user" min="0" max="100" value="90">
-<label class="pl chk"><input type="checkbox" id="sfxOn" checked> Sound effects that follow the scenes <span class="hint">(whooshes, hits, pops; free)</span></label>
 <label for="mix_sfx">Sound effects level</label><input type="range" id="mix_sfx" min="0" max="100" value="70">
-<div class="bar"><button class="btn" id="dlWav" type="button">Download beat (WAV)</button><button class="btn" id="saveBeat" type="button">Save beat to library</button></div>
+</div>
+</details>
 <div class="status" id="soundStatus" role="status"></div>
 <p class="note">Beats are made on your device and fit your loop length exactly, so the sound loops without a click. Only use music you have the right to use. AI-sung lyrics and AI music come in a later step.</p>
 </div>
@@ -1164,11 +1170,11 @@ var AU={ctx:null,master:null,gains:{},nodes:[],userEl:null,userSrc:null,recDest:
 var MIXK=['drums','bass','chords','texture','user','sfx'];
 var gsel=$('genre'),tsel=$('tex');
 Object.keys(GEN).forEach(function(k){var o=document.createElement('option');o.value=k;o.textContent=GEN[k].name;gsel.appendChild(o)});
-function setGenre(g){S.noAudio=false;S.genre=g;gsel.value=g;rebuild()}
+function setGenre(g){S.noAudio=false;if($('muteAll'))muteLabel();S.genre=g;gsel.value=g;rebuild()}
 function setTex(t){if(t!=='none')S.noAudio=false;S.tex=t;tsel.value=t;rebuild()}
-gsel.addEventListener('change',function(){S.noAudio=false;S.genre=gsel.value;rebuild()});
+gsel.addEventListener('change',function(){S.noAudio=false;if($('muteAll'))muteLabel();S.genre=gsel.value;rebuild()});
 tsel.addEventListener('change',function(){if(tsel.value!=='none')S.noAudio=false;S.tex=tsel.value;rebuild()});
-$('noSound').addEventListener('click',function(){stopSound();S.noAudio=true;S.genre='none';S.tex='none';gsel.value='none';tsel.value='none';if(AU.userEl){try{AU.userEl.pause()}catch(e){}AU.userEl=null;try{if(AU.userSrc)AU.userSrc.disconnect()}catch(e){}AU.userSrc=null;AU.userName=''}rebuild();sStatus('No sound. Your video will be visuals only.')});
+$('noSound').addEventListener('click',function(){stopSound();S.noAudio=true;S.genre='none';S.tex='none';gsel.value='none';tsel.value='none';if(AU.userEl){try{AU.userEl.pause()}catch(e){}AU.userEl=null;try{if(AU.userSrc)AU.userSrc.disconnect()}catch(e){}AU.userSrc=null;AU.userName=''}rebuild();muteLabel();sStatus('No sound. Your video will be visuals only.')});
 $('shuffle').addEventListener('click',function(){S.seed=Math.floor(Math.random()*100000)+1;rebuild()});
 MIXK.forEach(function(k){var el=$('mix_'+k);el.addEventListener('input',function(){S.mix[k]=el.value/100;if(AU.gains[k])AU.gains[k].gain.value=S.mix[k]})});
 function sStatus(m,err){var el=$('soundStatus');el.textContent=m||'';el.className='status'+(err?' err':'')}
@@ -1191,15 +1197,27 @@ function attachUser(){
 function startSound(offset){
  stopSound();var ac=ensureCtx();if(!ac)return false;if(ac.resume)ac.resume();
  var vox=VOX&&VOX.buf&&!S.noAudio?VOX.buf:null;
- ['drums','bass','chords','texture','sfx'].forEach(function(k){var b=AU.buf[k];if(!b||(k==='sfx'&&(S.noAudio||S.sfxOff)))return;var s=ac.createBufferSource();s.buffer=b;s.loop=true;var to=AU.gains[k],cu=arrCurve(k,S.loop);if(cu){var dg=ac.createGain();dg.connect(AU.gains[k]);to=dg;arrLive(dg.gain,cu,ac,offset,S.mix[k])}else if(vox&&k!=='sfx'){var dg2=ac.createGain();dg2.gain.value=.4;dg2.connect(AU.gains[k]);to=dg2}s.connect(to);s.start(0,offset%b.duration);AU.nodes.push(s)});
- if(vox){var vs=ac.createBufferSource(),vg=ac.createGain();vs.buffer=vox;vs.loop=true;vg.gain.value=1.15;vs.connect(vg);vg.connect(AU.master);vs.start(0,offset%vox.duration);AU.nodes.push(vs)}
- if(AU.userEl){try{AU.userEl.currentTime=0;var pr=AU.userEl.play();if(pr&&pr.catch)pr.catch(function(){})}catch(e){}}
+ ['drums','bass','chords','texture','sfx'].forEach(function(k){var b=AU.buf[k];if(!b||S.noAudio||(k==='sfx'&&S.sfxOff))return;var s=ac.createBufferSource();s.buffer=b;s.loop=true;var to=AU.gains[k],cu=arrCurve(k,S.loop);if(cu){var dg=ac.createGain();dg.connect(AU.gains[k]);to=dg;arrLive(dg.gain,cu,ac,offset,S.mix[k])}else if(vox&&k!=='sfx'){var dg2=ac.createGain();dg2.gain.value=.4;dg2.connect(AU.gains[k]);to=dg2}s.connect(to);s.start(0,offset%b.duration);AU.nodes.push(s)});
+ if(vox){var vs=ac.createBufferSource(),vg=ac.createGain();vs.buffer=vox;vs.loop=true;vg.gain.value=voxGain();AU.voxG=vg;vs.connect(vg);vg.connect(AU.master);vs.start(0,offset%vox.duration);AU.nodes.push(vs)}
+ if(AU.userEl&&!S.noAudio){try{AU.userEl.currentTime=0;var pr=AU.userEl.play();if(pr&&pr.catch)pr.catch(function(){})}catch(e){}}
  AU.playing=true;$('soundBtn').textContent='Sound off';return true;
 }
 function arrLive(p,cu,ac,off,mk){var L=S.loop,N=cu.length,u=new Float32Array(N),i;for(i=0;i<N;i++)u[i]=mk?cu[i]/mk:cu[i]; /* the mixer slider already scales this stem */
  var o=((off%L)+L)%L,j0=Math.min(N-2,Math.floor(o/L*(N-1))),t=ac.currentTime+.02;try{if(N-j0>2)p.setValueCurveAtTime(u.slice(j0),t,Math.max(.05,L-o));else p.value=u[j0];t+=L-o;for(var k=0;k<6;k++){p.setValueCurveAtTime(u,t+.001,L-.002);t+=L}}catch(e){p.value=1}}
 function stopSound(){AU.nodes.forEach(function(n){try{n.stop()}catch(e){}});AU.nodes=[];if(AU.userEl){try{AU.userEl.pause()}catch(e){}}AU.playing=false;$('soundBtn').textContent='Sound on'}
 $('soundBtn').addEventListener('click',function(){if(AU.playing)stopSound();else if(!startSound(phaseNow()))sStatus('This browser cannot play sound this way.',true)});
+/* 2026-12-10 simpler sound: one music volume, one voice volume, a mute that keeps your choices */
+var MBASE={drums:.9,bass:.45,chords:.8,texture:.6,user:.9};
+function voxGain(){return(S.voxVol!=null?S.voxVol:90)/90*1.15}
+function musicVolApply(){var v=(+$('musicVol').value||0)/90;$('musicVolVal').textContent=$('musicVol').value;Object.keys(MBASE).forEach(function(k){var el=$('mix_'+k);if(!el)return;el.value=String(Math.round(Math.min(1,MBASE[k]*v)*100));el.dispatchEvent(new Event('input'))})}
+$('musicVol').addEventListener('input',musicVolApply);
+$('musicVol').addEventListener('change',function(){if(AU.playing)startSound(phaseNow())});
+$('voxVol').addEventListener('input',function(){S.voxVol=+this.value;$('voxVolVal').textContent=this.value;if(AU.voxG)AU.voxG.gain.value=voxGain()});
+function muteLabel(){$('muteAll').textContent=S.noAudio?'Unmute':'Mute everything'}
+$('muteAll').addEventListener('click',function(){
+ if(S.noAudio){S.noAudio=false;sStatus('Sound is back on.');rebuild()}
+ else{stopSound();S.noAudio=true;sStatus('Muted. Your video will be made with no sound.')}
+ muteLabel()});
 function hasSound(){if(S.noAudio)return false;return!!((VOX&&VOX.buf)||AU.buf.drums||AU.buf.bass||AU.buf.chords||AU.buf.texture||AU.userEl||(AU.buf.sfx&&!S.sfxOff))}
 var rbT=0,rbTok=0;
 function rebuild(){clearTimeout(rbT);rbT=setTimeout(doRebuild,220)}
@@ -1441,7 +1459,9 @@ $('wpos').addEventListener('change',function(e){S.wpos=e.target.value});
    music styles (from Brand voice & sound, or picked for it from its name), its own key, its own energy and how much
    sound effects it uses. The user's own beat choices still win. */
 function brandSnd(){return(BI&&BI.sound)||{}}
-function brandGenre(fb){var sd=brandSnd(),g=(sd.genres||[]).filter(function(k){return GEN[k]}),sku=String((window.EMBX&&EMBX.sku)||'');
+function musicOff(){var sd=brandSnd();return sd.music==='off'||!(sd.genres||[]).filter(function(k){return GEN[k]}).length}
+/* 2026-12-11: no default sound. A video has music only when its brand picked music styles; nothing is added on its own */
+function brandGenre(fb){var sd=brandSnd();if(musicOff())return'none';var g=(sd.genres||[]).filter(function(k){return GEN[k]}),sku=String((window.EMBX&&EMBX.sku)||'');
  if(!g.length){var r=mkRnd(brandSeed()^0x3b9),pool=['chill','lofi','house','synth','tropical','cinematic','acoustic','hiphop','upbeat'],a=pool[Math.floor(r()*pool.length)],b=pool[Math.floor(r()*pool.length)];g=a===b?[a]:[a,b]}
  return g.length?g[hashStr(sku+'g')%g.length]:fb}
 function brandBeatOv(){var sd=brandSnd(),o={},r=mkRnd(brandSeed()^0x11d);o.key=Math.floor(r()*7)-3;
@@ -1781,7 +1801,9 @@ function adResume(){if(adHeld){S.t0+=performance.now()-pausedAt;S.playing=true;a
 function adSeekBeat(i){var g=adLayout();adSeek(i*g.slot+Math.min(g.slot*.62,1.7))}
 function adSeekEnd(){var g=adLayout();adSeek(g.body+1.5)}
 function adFillHl(sel,txt,cur){var ws=String(txt||'').split(/\s+/).filter(Boolean),seen={},o='<option value="">No highlight</option>';ws.forEach(function(w){var k=adNorm(w);if(!k||seen[k])return;seen[k]=1;o+='<option value="'+w.replace(/"/g,'&quot;')+'">'+w.replace(/</g,'&lt;')+'</option>'});sel.innerHTML=o;var hit='';ws.forEach(function(w){if(cur&&adNorm(w)===adNorm(cur))hit=w});sel.value=hit}
-function adLen(){var n=BI.ad.beats.length;S.loop=Math.max(12,Math.min(40,Math.round(n*3.4+3.2)));$('loopLen').value=String(S.loop);rebuild()}
+/* the video is as long as the voice needs: every scene gets room for its spoken line */
+function voxNeed(n){if(!VOX||!VOX.clips||!n)return 0;var mx=0;VOX.clips.forEach(function(b){if(b&&b.duration>mx)mx=b.duration});if(!mx)return 0;var L=n*(mx+.35);L=L>=9.6?L+3.2:L/.75;return Math.min(60,Math.ceil(L))}
+function adLen(){var n=BI.ad.beats.length;S.loop=Math.max(Math.max(12,Math.min(40,Math.round(n*3.4+3.2))),voxNeed(n));$('loopLen').value=String(S.loop);rebuild()}
 function adBuild(){
  var A=BI.ad,box=$('adBeats'),ed=$('adEd');
  if(!A||!A.beats||!A.beats.length){ed.style.display='none';return}
@@ -2347,17 +2369,17 @@ var VOX={clips:null,tok:0,sig:'',want:false,buf:null};
 /* 2026-12-09: words on screen for a short video: big (default), subtitles only, or none while the voice says them */
 function wordsApply(){if(BI.ad&&BI.ad.words&&BI.ad.words!=='show')vlState().all.text=BI.ad.words==='hide'?'off':'caption'}
 function voxLoad(list){
- VOX.clips=null;VOX.sig='';VOX.buf=null;VOX.want=!!(list&&list.length);if(!VOX.want)return;
+ VOX.clips=null;VOX.sig='';VOX.buf=null;VOX.want=!!(list&&list.length);if($('voxVolRow'))$('voxVolRow').style.display=VOX.want?'':'none';if(!VOX.want)return;
  var OC=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!OC){VOX.want=false;return}
  var dc=new OC(1,1,SR);
  Promise.all(list.map(function(d){if(!d)return null;return fetch(d).then(function(r){return r.arrayBuffer()}).then(function(ab){return new Promise(function(res){try{dc.decodeAudioData(ab,res,function(){res(null)})}catch(e){res(null)}})}).catch(function(){return null})}))
-  .then(function(b){VOX.clips=b;if(!b.some(Boolean))VOX.want=false;voxRender()});
+  .then(function(b){VOX.clips=b;if(!b.some(Boolean))VOX.want=false;if(VOX.want&&window.adOn&&adOn()&&BI.ad&&BI.ad.beats&&BI.ad.beats.length)adLen();voxRender()});
 }
 function voxRender(){
  var A=BI.ad;if(!A||!VOX.clips){return}
  var L=S.loop,sig=L+':'+A.beats.length;if(sig===VOX.sig)return;VOX.sig=sig;
  var OC=window.OfflineAudioContext||window.webkitOfflineAudioContext,end=Math.min(3.2,L*.25),body=L-end,n=A.beats.length,slot=body/n,tok=++VOX.tok,oc=new OC(2,Math.ceil(L*SR),SR);
- var spans=[],t=.12;VOX.clips.forEach(function(b,i){if(!b||i>=n)return;var ideal=i*slot+.12,start=Math.max(ideal,t),rt=Math.min(1.5,Math.max(1,b.duration/Math.max(.5,slot-.15)));var sr=oc.createBufferSource();sr.buffer=b;sr.playbackRate.value=rt;sr.connect(oc.destination);sr.start(start);var end=start+b.duration/rt;spans.push([start,end]);t=end+.04});VOX.spans=spans;
+ var spans=[],t=.12;VOX.clips.forEach(function(b,i){if(!b||i>=n)return;var ideal=i*slot+.12,start=Math.max(ideal,t),rt=Math.min(1.3,Math.max(1,b.duration/Math.max(.5,slot-.15)));var sr=oc.createBufferSource();sr.buffer=b;sr.playbackRate.value=rt;sr.connect(oc.destination);sr.start(start);var end=start+b.duration/rt;spans.push([start,end]);t=end+.04});VOX.spans=spans;
  oc.startRendering().then(function(buf){if(tok!==VOX.tok)return;VOX.buf=buf;if(AU.playing)startSound(phaseNow())}).catch(function(e){VOX.err=String(e&&e.message||e);VOX.want=false});
 }
 setInterval(function(){if(!S.recording)try{voxRender()}catch(e){VOX.err=String(e&&e.message||e)}},700);
@@ -2450,7 +2472,7 @@ function vlPaint(){
  Array.prototype.forEach.call(g.querySelectorAll('.vlo'),function(b){b.addEventListener('click',function(){
   var v2=vlState(),k=b.dataset.k,scv=$('vlScene').value;
   if(scv==='all')v2.all[k]=b.dataset.v;else{v2.sc[scv]=v2.sc[scv]||{};v2.sc[scv][k]=b.dataset.v}
-  if(k==='theme'){var tth=VTH_BY[b.dataset.v];if(tth&&tth.genre&&typeof setGenre==='function'&&typeof GEN!=='undefined'&&GEN[tth.genre]&&!S.noAudio){try{setGenre(tth.genre)}catch(e){}}if(tth)vthRemember(tth.id)}
+  if(k==='theme'){var tth=VTH_BY[b.dataset.v];if(tth&&tth.genre&&typeof setGenre==='function'&&typeof GEN!=='undefined'&&GEN[tth.genre]&&!S.noAudio&&!musicOff()){try{setGenre(tth.genre)}catch(e){}}if(tth)vthRemember(tth.id)}
   Array.prototype.forEach.call(b.parentNode.querySelectorAll('.vlo'),function(x){var on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-checked',on)});
   vlJump();vlThumbs()})});
  $('vlRoll').disabled=sc==='all';
@@ -2522,9 +2544,9 @@ function fxMix(rate){
  lim.threshold.value=-8;lim.knee.value=6;lim.ratio.value=14;lim.attack.value=.003;lim.release.value=.2;master.connect(lim);lim.connect(oc.destination);master.gain.value=.9;
  if(window.adOn&&adOn()){master.gain.setValueAtTime(0,0);master.gain.linearRampToValueAtTime(.9,.25);master.gain.setValueAtTime(.9,Math.max(.3,L-.9));master.gain.linearRampToValueAtTime(0,Math.max(.31,L-.05))}
  var vox=VOX&&VOX.buf&&!S.noAudio?VOX.buf:null;
- ['drums','bass','chords','texture','sfx'].forEach(function(k){var b=AU.buf[k];if(!b||(k==='sfx'&&S.sfxOff))return;var s=oc.createBufferSource(),g=oc.createGain();s.buffer=b;s.loop=true;var cu=arrCurve(k,L);if(cu)g.gain.setValueCurveAtTime(cu,0,L);else g.gain.value=S.mix[k]*(vox&&k!=='sfx'?.4:1);s.connect(g);g.connect(master);s.start(0)});
- if(vox){var vs=oc.createBufferSource(),vg=oc.createGain();vs.buffer=vox;vg.gain.value=1.15;vs.connect(vg);vg.connect(master);vs.start(0)}
- var up=(AU.userEl&&AU.userBlob)?AU.userBlob.arrayBuffer().then(function(ab){return oc.decodeAudioData(ab)}).then(function(ub){var s=oc.createBufferSource(),g=oc.createGain();s.buffer=ub;s.loop=true;g.gain.value=S.mix.user!=null?S.mix.user:.9;s.connect(g);g.connect(master);s.start(0)}).catch(function(){}):Promise.resolve();
+ ['drums','bass','chords','texture','sfx'].forEach(function(k){var b=AU.buf[k];if(!b||S.noAudio||(k==='sfx'&&S.sfxOff))return;var s=oc.createBufferSource(),g=oc.createGain();s.buffer=b;s.loop=true;var cu=arrCurve(k,L);if(cu)g.gain.setValueCurveAtTime(cu,0,L);else g.gain.value=S.mix[k]*(vox&&k!=='sfx'?.4:1);s.connect(g);g.connect(master);s.start(0)});
+ if(vox){var vs=oc.createBufferSource(),vg=oc.createGain();vs.buffer=vox;vg.gain.value=voxGain();vs.connect(vg);vg.connect(master);vs.start(0)}
+ var up=(AU.userEl&&AU.userBlob&&!S.noAudio)?AU.userBlob.arrayBuffer().then(function(ab){return oc.decodeAudioData(ab)}).then(function(ub){var s=oc.createBufferSource(),g=oc.createGain();s.buffer=ub;s.loop=true;g.gain.value=S.mix.user!=null?S.mix.user:.9;s.connect(g);g.connect(master);s.start(0)}).catch(function(){}):Promise.resolve();
  return up.then(function(){return oc.startRendering()});
 }
 function fxEncodeAudio(buf,asel,mux){
@@ -2607,7 +2629,7 @@ if(EMB){
  window.addEventListener('message',function(ev){
   if(ev.origin!==location.origin)return;var m=ev.data||{};if(m.type!=='loops-init')return;
   EMBX=m;
-  var A=m.assets||{};BI.font=A.font||'';BI.roles=m.brandPal||null;BI.sound=m.sound||null;if(BI.sound&&BI.sound.sfx==='off'&&!m.recipe){S.sfxOff=true;if($('sfxOn'))$('sfxOn').checked=false}BI.pal=palFromBrand(m.palette);BI.msgs=(m.words||[]).filter(Boolean);BI.on=true;
+  var A=m.assets||{};BI.font=A.font||'';BI.roles=m.brandPal||null;BI.sound=m.sound||null;if((!BI.sound||BI.sound.sfx==='off')&&!m.recipe){S.sfxOff=true;if($('sfxOn'))$('sfxOn').checked=false}BI.pal=palFromBrand(m.palette);BI.msgs=(m.words||[]).filter(Boolean);BI.on=true;
   $('brandBox').style.display='';
   var done=0,fin=function(){
    if(++done<2)return;
@@ -2616,7 +2638,7 @@ if(EMB){
     var tpl=pickTemplate(m.brandName,m.sku);_tplActive=tpl;
     var d=Object.assign({},m.design,{shape:SHAPES[m.shape]?m.shape:'wide',q:m.q||'std',pan:.5,bk:Object.assign({},S.bk,{logoPos:tpl.logoPos,mascAnim:tpl.mascAnim,mascSide:tpl.mascSide,mascSize:tpl.mascSize}),name:'Reel'});
     applyLook(d);wordsApply();
-    S.fx=m.design.fx||tpl.fx;$('fx').value=S.fx;setGenre(brandGenre(m.design.genre||tpl.genre));setTex(m.design.texture||tpl.texture);
+    S.fx=m.design.fx||tpl.fx;$('fx').value=S.fx;setGenre(brandGenre(m.design.genre||tpl.genre));setTex(musicOff()?'none':(m.design.texture||tpl.texture));
     S.wpos=tpl.wpos||'bottom';
     S.seed=Date.now()%99999;
     if(BI.msgs.length&&!d.words&&!S.bk.post){S.words=BI.msgs.join('\n');$('words').value=S.words}
@@ -2626,7 +2648,7 @@ if(EMB){
     var tpl2=pickTemplate(m.brandName,m.sku);_tplActive=tpl2;
     if(SHAPES[m.shape])setShape(m.shape,m.q||'std');
     S.bk.logoPos=tpl2.logoPos;S.bk.mascAnim=tpl2.mascAnim;S.bk.mascSide=tpl2.mascSide;S.bk.mascSize=tpl2.mascSize;
-    S.fx=tpl2.fx;$('fx').value=S.fx;setGenre(brandGenre(tpl2.genre));setTex(tpl2.texture);
+    S.fx=tpl2.fx;$('fx').value=S.fx;setGenre(brandGenre(tpl2.genre));setTex(musicOff()?'none':tpl2.texture);
     S.wpos=tpl2.wpos||'bottom';
     S.seed=Date.now()%99999;
     if(BI.msgs.length){S.words=BI.msgs.join('\n');$('words').value=S.words}

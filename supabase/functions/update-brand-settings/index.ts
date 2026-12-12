@@ -189,7 +189,7 @@ Deno.serve(async (req: Request) => {
   if (body.brandSound && typeof body.brandSound === 'object') {
     const v = body.brandSound, G = ['lofi', 'house', 'chill', 'synth', 'tropical', 'holiday', 'ambient', 'cinematic', 'acoustic', 'hiphop', 'upbeat'];
     soundVal = { genres: (Array.isArray(v.genres) ? v.genres : []).filter((g: unknown) => typeof g === 'string' && G.includes(g)).slice(0, 4),
-      energy: ['calm', 'medium', 'high'].includes(v.energy) ? v.energy : 'medium', sfx: ['off', 'subtle', 'full'].includes(v.sfx) ? v.sfx : 'full' };
+      energy: ['calm', 'medium', 'high'].includes(v.energy) ? v.energy : 'medium', sfx: ['off', 'subtle', 'full'].includes(v.sfx) ? v.sfx : 'full', music: v.music === 'off' ? 'off' : 'on' };
   }
   // Handle the pictures merge into design_system if requested
   const picturesVal = (update as any)._pictures;

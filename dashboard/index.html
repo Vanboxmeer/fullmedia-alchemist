@@ -4011,31 +4011,29 @@ function openVoiceSheet(onDone, forPost) {
   const sh = openSheet({ title: `Brand voice & sound · ${esc(S.brand || '')}`, body: `<div class="stack" style="gap:12px">
     <p class="small muted" style="margin:0">Saved to the brand: every video of ${esc(S.brand || 'this brand')} uses this voice and sound, on any device.</p>
     <div class="row" style="gap:10px;flex-wrap:wrap">
-      <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Character name <span class="muted" style="font-weight:400">optional</span><input class="input" id="vsName" maxlength="40" placeholder="e.g. Sage the Alchemist" value="${esc(o.vname || '')}"></label>
-    </div>
-    <label class="small muted" style="display:grid;gap:4px">Personality &amp; how they talk<textarea class="input" id="vsTraits" rows="2" maxlength="400" placeholder="e.g. A warm, witty guide. Speaks like a friend sharing a secret, little laughs, never salesy.">${esc(o.vtraits || '')}</textarea></label>
-    <label class="small muted" style="display:grid;gap:4px">Voice<select class="input" id="vsVoice">${voiceOptions(o.voice || 'marin').replace('<option value="">Off</option>', '')}</select></label>
-    <div class="row" style="gap:10px;flex-wrap:wrap">
+      <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Voice<select class="input" id="vsVoice">${voiceOptions(o.voice || 'marin').replace('<option value="">Off</option>', '')}</select></label>
       <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Tone<select class="input" id="vsTone">${opt(VTONES, o.vtone)}</select></label>
-      <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Accent<select class="input" id="vsAccent">${opt(VACCENTS, o.vaccent)}</select></label>
-    </div>
-    <div class="row" style="gap:10px;flex-wrap:wrap">
-      <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Pace<select class="input" id="vsPace">${opt([['slow', 'A little slower'], ['normal', 'Natural'], ['fast', 'A little faster']], o.vpace)}</select></label>
-      <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Emotion<select class="input" id="vsEmo">${opt([['0', 'Subtle'], ['1', 'Natural'], ['2', 'Very expressive']], o.vemo)}</select></label>
     </div>
     <label class="small muted" style="display:grid;gap:4px">Words on screen<select class="input" id="vsWords">${wordsOptions(o.vwords || 'show', true)}</select></label>
-    <label class="small muted" style="display:grid;gap:4px">Say it like <span class="muted" style="font-weight:400">one per line, e.g. <i>SpinQuest = Spin Quest</i> or <i>UPM = U P M</i></span><textarea class="input" id="vsSay" rows="3" maxlength="600" placeholder="SpinQuest = Spin Quest">${esc(o.vsay || '')}</textarea></label>
-    <div class="field" style="margin:0"><span class="label">Music for this brand <span class="muted small" style="font-weight:400">pick up to 4 · none = the Alchemist picks a sound for the brand</span></span>
+    <div class="field" style="margin:0"><span class="label">Music</span>
+      <div class="row" style="gap:10px;flex-wrap:wrap;margin:6px 0"><label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px"><select class="input" id="vsMusic">${opt([['on', 'Play music'], ['off', 'No music (voice only)']], snd.music === 'off' ? 'off' : 'on')}</select></label>
+      <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px"><select class="input" id="vsSfx">${opt([['full', 'Sound effects on scene changes'], ['subtle', 'Subtle sound effects'], ['off', 'No sound effects']], snd.sfx || 'full')}</select></label></div>
+      <span class="muted small" style="font-weight:400">Pick up to 4 styles. With none picked, videos have no music</span>
       <div class="chips" id="vsGenres">${SOUND_STYLES.map((g) => `<label class="chip"><input type="checkbox" value="${g[0]}"${sg.includes(g[0]) ? ' checked' : ''}> ${esc(g[1])}</label>`).join('')}</div></div>
-    <div class="row" style="gap:10px;flex-wrap:wrap">
-      <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Energy<select class="input" id="vsEnergy">${opt([['calm', 'Calm'], ['medium', 'Balanced'], ['high', 'High energy']], snd.energy || 'medium')}</select></label>
-      <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Sound effects<select class="input" id="vsSfx">${opt([['full', 'On scene changes'], ['subtle', 'Subtle'], ['off', 'Off']], snd.sfx || 'full')}</select></label>
-    </div>
-    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn btn-ghost" id="vsPlay">▶ Hear it (free)</button><span class="small muted" id="vsNote">Each line is read in one natural take, then timed to its scene.</span></div>
+    <details><summary class="small muted" style="cursor:pointer">More voice options</summary><div class="stack" style="gap:12px;margin-top:10px">
+      <div class="row" style="gap:10px;flex-wrap:wrap"><label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Character name <span class="muted" style="font-weight:400">optional</span><input class="input" id="vsName" maxlength="40" placeholder="e.g. Sage the Alchemist" value="${esc(o.vname || '')}"></label>
+      <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Accent<select class="input" id="vsAccent">${opt(VACCENTS, o.vaccent)}</select></label></div>
+      <label class="small muted" style="display:grid;gap:4px">Personality &amp; how they talk<textarea class="input" id="vsTraits" rows="2" maxlength="400" placeholder="e.g. A warm, witty guide. Speaks like a friend sharing a secret, never salesy.">${esc(o.vtraits || '')}</textarea></label>
+      <div class="row" style="gap:10px;flex-wrap:wrap"><label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Pace<select class="input" id="vsPace">${opt([['slow', 'A little slower'], ['normal', 'Natural'], ['fast', 'A little faster']], o.vpace)}</select></label>
+      <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Emotion<select class="input" id="vsEmo">${opt([['0', 'Subtle'], ['1', 'Natural'], ['2', 'Very expressive']], o.vemo)}</select></label>
+      <label class="small muted" style="display:grid;gap:4px;flex:1;min-width:150px">Music energy<select class="input" id="vsEnergy">${opt([['calm', 'Calm'], ['medium', 'Balanced'], ['high', 'High energy']], snd.energy || 'medium')}</select></label></div>
+      <label class="small muted" style="display:grid;gap:4px">Say it like <span class="muted" style="font-weight:400">one per line, e.g. <i>SpinQuest = Spin Quest</i></span><textarea class="input" id="vsSay" rows="3" maxlength="600" placeholder="SpinQuest = Spin Quest">${esc(o.vsay || '')}</textarea></label>
+    </div></details>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn btn-ghost" id="vsPlay">▶ Hear it (free)</button><span class="small muted" id="vsNote">Every line is spoken on its own and timed to its scene.</span></div>
     <div class="msg"></div>
     <div class="row" style="gap:8px;justify-content:flex-end;align-items:center">${forPost ? '<span class="small muted">A new voice costs 1 credit. The video is then recorded again.</span>' : ''}<button type="button" class="btn btn-gold" id="vsSave">${forPost ? 'Save and remake the video' : 'Use this voice'}</button></div></div>` });
   const el = sh.el, read = () => ({ voice: $('#vsVoice', el).value, vtone: $('#vsTone', el).value, vaccent: $('#vsAccent', el).value, vpace: $('#vsPace', el).value, vemo: +$('#vsEmo', el).value, vsay: $('#vsSay', el).value, vwords: $('#vsWords', el).value, vname: $('#vsName', el).value.trim(), vtraits: $('#vsTraits', el).value.trim() });
-  const readSound = () => ({ genres: [...el.querySelectorAll('#vsGenres input:checked')].map((x) => x.value).slice(0, 4), energy: $('#vsEnergy', el).value, sfx: $('#vsSfx', el).value });
+  const readSound = () => ({ genres: [...el.querySelectorAll('#vsGenres input:checked')].map((x) => x.value).slice(0, 4), music: $('#vsMusic', el).value, energy: $('#vsEnergy', el).value, sfx: $('#vsSfx', el).value });
   el.querySelectorAll('#vsGenres input').forEach((x) => { x.onchange = () => { const on = el.querySelectorAll('#vsGenres input:checked'); if (on.length > 4) { x.checked = false; sh.msg('Up to 4 music styles.', 'err'); } }; });
   voiceStudioList().then(() => { const v = $('#vsVoice', el); if (v && VOICE_STUDIO && VOICE_STUDIO.length) { const cur = v.value; v.innerHTML = voiceOptions(cur).replace('<option value="">Off</option>', ''); } });
   let au = null;
