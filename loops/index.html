@@ -1037,7 +1037,7 @@ function frame(t){
  if(window.drawPost&&drawPost(ctx,t))0;else if(S.spec)drawSpec(ctx,p,S.spec);else if(S.style==='synth')synth(ctx,p);else if(S.style==='pixel')pixel(ctx,p);else waves(ctx,p);
  if(window.drawAd)drawAd(ctx,t);
  if(window.drawBrand)drawBrand(ctx,p,t);
- drawWords(ctx,t,p);
+ if(S.bk&&S.bk.msg&&!(S.bk.ad&&BI.ad))drawWords(ctx,t,p);
  /* Post-process: color grade + vignette + grain (Canva/CapCut-style polish) */
  if(_tplActive){
   if(_tplActive.grade&&_tplActive.grade!=='none')applyGrade(ctx,_tplActive.grade,W,H);
@@ -1643,7 +1643,7 @@ function pickTemplate(brandName,sku){
 
 /* ---------- Brand assets in the video: each one on or off ---------- */
 var BI={on:false,logo:null,masc:null,font:'',pal:null,msgs:[]};
-S.bk={ad:false,post:false,col:true,logo:false,logoPos:'tr',masc:true,mascSide:'r',mascSize:.4,mascAnim:'bob',font:true,msg:true};
+S.bk={ad:false,post:false,col:true,logo:false,logoPos:'tr',masc:true,mascSide:'r',mascSize:.4,mascAnim:'bob',font:true,msg:false};
 function loadImg(u,cb){if(!u){cb(null);return}var im=new Image();im.onload=function(){cb(im)};im.onerror=function(){cb(null)};im.src=u}
 function loadFont(n){
  if(!n||!/^[A-Za-z0-9 ]{2,40}$/.test(n))return;
@@ -2648,7 +2648,7 @@ if(EMB){
     S.fx=m.design.fx||tpl.fx;$('fx').value=S.fx;setGenre(brandGenre(m.design.genre||tpl.genre));setTex(musicOff()?'none':(m.design.texture||tpl.texture));
     S.wpos=tpl.wpos||'bottom';
     S.seed=Date.now()%99999;
-    if(BI.msgs.length&&!d.words&&!S.bk.post){S.words=BI.msgs.join('\n');$('words').value=S.words}
+    if(BI.msgs.length&&!d.words&&!S.bk.post&&!BI.ad){S.words=BI.msgs.join('\n');$('words').value=S.words}
     autoPan();
    }
    else{
@@ -2658,7 +2658,7 @@ if(EMB){
     S.fx=tpl2.fx;$('fx').value=S.fx;setGenre(brandGenre(tpl2.genre));setTex(musicOff()?'none':tpl2.texture);
     S.wpos=tpl2.wpos||'bottom';
     S.seed=Date.now()%99999;
-    if(BI.msgs.length){S.words=BI.msgs.join('\n');$('words').value=S.words}
+    if(BI.msgs.length&&!BI.ad){S.words=BI.msgs.join('\n');$('words').value=S.words}
     if(m.prompt)$('prompt').value=m.prompt;
     if(S.shape==='portrait'){S.wpos='middle';syncText()}
     autoPan();
