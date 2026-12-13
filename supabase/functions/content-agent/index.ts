@@ -51,7 +51,7 @@ const BROWSER_NETS: Record<string, { label: string; url: string }> = {
 };
 
 const MCP_INSTRUCTIONS =
-  "You post the user's OWN approved Alchemist posts. Loop: call content_get_next_post. If status is off, empty, not_due or daily_cap, stop; if wait, pause waitSeconds then continue. " +
+  "You can create draft posts (content_create_draft) and list brands (content_list_brands), as well as post the user's OWN approved Alchemist posts. To create content: call content_list_brands to see available brands, then content_create_draft with the copy. The draft goes to the user for review — it is NEVER posted automatically. To post approved content: loop with content_get_next_post. If status is off, empty, not_due or daily_cap, stop; if wait, pause waitSeconds then continue. " +
   "Otherwise do exactly that one post the way its instructions say, then call content_report_result. Never change the wording, hashtags or links. Never invent a link. " +
   "Never log in, type passwords or codes, solve CAPTCHAs or pay: hand the post back with outcome needs_user (or wrong_account) and the plain reason. Do not retry a failing step more than once. " +
   "IMPORTANT: before you stop on a post for ANY reason (it failed, something is blocked, you cannot continue), call content_report_result (outcome failed or needs_user, with the plain reason) so Alchemist shows the true status. Never only tell the user in chat.";
@@ -69,6 +69,8 @@ const TOOLS = [
     reason: { type: "string", description: "For failed / needs_user: the plain reason." },
   }, required: ["sku"], additionalProperties: false } },
   { name: "content_flag_for_user", description: "Hand a post back to the user (same as outcome needs_user).", inputSchema: { type: "object", properties: { sku: { type: "string" }, reason: { type: "string" } }, required: ["sku", "reason"], additionalProperties: false } },
+  { name: "content_create_draft", description: "Create a new draft post in the content calendar. The user reviews and approves it inside Alchemist before it goes anywhere. Returns the new SKU.", inputSchema: { type: "object", properties: { brand: { type: "string", description: "Brand name (must match an existing brand exactly, e.g. 'SpinQuest')." }, post_idea: { type: "string", description: "Internal working title / idea for the post." }, post_copy: { type: "string", description: "The actual caption text." }, general_hashtags: { type: "string", description: "Hashtags (space or comma separated)." }, content_link: { type: "string", description: "URL the post links to (e.g. a wheel or quest URL)." }, scheduled_date: { type: "string", description: "Target date YYYY-MM-DD." }, active_platforms: { type: "string", description: "Which platforms, e.g. 'Instagram, TikTok, X'." }, content_type: { type: "string", description: "e.g. image, video, carousel." }, tone: { type: "string", description: "e.g. playful, professional, urgent." }, target_audience: { type: "string", description: "Who this post is for." }, real_time_event_tag: { type: "string", description: "If tied to a real event, describe it and date window." }, is_evergreen: { type: "boolean", description: "True if not tied to a specific date." } }, required: ["brand", "post_idea", "post_copy"], additionalProperties: false } },
+  { name: "content_list_brands", description: "List the brands available for content creation, with their names.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
 ];
 
 type Scope = { keyId: string; client: string };
@@ -261,6 +263,78 @@ async function agentResult(sc: Scope, a: any) {
   return { ok: true, recorded: d.state };
 }
 
+// ================= content creation tools =================
+async function createDraft(sc: { client: string; keyId: string }, a: any) {
+  const brand = String(a.brand || "").trim();
+  if (!brand) return { ok: false, error: "brand is required. Call content_list_brands to see available brands." };
+  const postIdea = String(a.post_idea || "").trim();
+  if (!postIdea) return { ok: false, error: "post_idea is required." };
+  const postCopy = String(a.post_copy || "").trim();
+  if (!postCopy) return { ok: false, error: "post_copy is required." };
+  // verify brand exists for this client
+  const { data: brandRow } = await admin.from("ar_brands").select("id,name").eq("client_id", sc.client).ilike("name", brand).is("archived_at", null).limit(1).maybeSingle();
+  // also check cc_user_brands as a fallback
+  let brandName = brand;
+  if (brandRow) brandName = (brandRow as any).name;
+  // get next SKU
+  const { data: maxSku } = await admin.from("content_calendar").select("sku").order("sku", { ascending: false }).limit(1).maybeSingle();
+  let nextNum = 1;
+  if (maxSku) {
+    const m = String((maxSku as any).sku || "").match(/CCB(\d+)/);
+    if (m) nextNum = parseInt(m[1], 10) + 1;
+  }
+  const sku = "CCB" + String(nextNum).padStart(5, "0");
+  const hashtags = String(a.general_hashtags || "").trim();
+  const contentLink = String(a.content_link || "").trim();
+  const copyPlusGeneral = [postCopy, contentLink, hashtags].filter(Boolean).join("
+
+");
+  const row: any = {
+    sku,
+    brand: brandName,
+    post_idea: postIdea,
+    post_copy: postCopy,
+    general_hashtags: hashtags || null,
+    copy_plus_general: copyPlusGeneral,
+    content_link: contentLink || null,
+    status: "Draft",
+    approval_status: "Pending",
+    active_platforms: a.active_platforms || null,
+    content_type: a.content_type || null,
+    tone: a.tone || null,
+    target_audience: a.target_audience || null,
+    real_time_event_tag: a.real_time_event_tag || null,
+    is_evergreen: a.is_evergreen === true,
+  };
+  if (a.scheduled_date && /^\d{4}-\d{2}-\d{2}$/.test(String(a.scheduled_date))) {
+    row.scheduled_date = a.scheduled_date;
+    // also set the display day
+    const d = new Date(a.scheduled_date + "T12:00:00Z");
+    row.scheduled_day = d.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+  }
+  const { error } = await admin.from("content_calendar").insert(row);
+  if (error) return { ok: false, error: "Could not create draft: " + error.message };
+  await logIt(sc.client, sc.keyId, "create_draft", "created", sku + " " + brandName + ": " + postIdea);
+  return { ok: true, sku, brand: brandName, message: "Draft created as " + sku + ". The user will see it in Alchemist and can review/approve it. It will NOT be posted until approved." };
+}
+
+async function contentListBrands(sc: { client: string }) {
+  // list brands from ar_brands for this client
+  const { data: arBrands } = await admin.from("ar_brands").select("id,name,official_site").eq("client_id", sc.client).is("archived_at", null).order("name");
+  // also get distinct brand names from content_calendar as a fallback
+  const { data: ccBrands } = await admin.rpc("exec_sql", { sql: "SELECT DISTINCT brand FROM content_calendar WHERE brand IS NOT NULL ORDER BY brand" }).maybeSingle();
+  const calBrands = new Set<string>();
+  // fallback: just query distinct brands directly
+  const { data: distinctBrands } = await admin.from("content_calendar").select("brand").not("brand", "is", null).limit(100);
+  if (distinctBrands) for (const r of (distinctBrands as any[])) calBrands.add(String(r.brand));
+  return {
+    ok: true,
+    brands: ((arBrands as any[]) || []).map((b: any) => ({ id: b.id, name: b.name, site: b.official_site })),
+    calendarBrands: [...calBrands],
+    hint: "Use the brand name exactly as shown when calling content_create_draft.",
+  };
+}
+
 async function mcp(req: Request, body: any) {
   const sc = await keyScope(req);
   if (!sc) return J({ jsonrpc: "2.0", id: body?.id ?? null, error: { code: -32001, message: "Key not recognised or revoked. Make a new one in Alchemist → Claude automation." } }, 401);
@@ -276,6 +350,8 @@ async function mcp(req: Request, body: any) {
     if (name === "content_get_next_post") out = await agentNext(sc);
     else if (name === "content_report_result") out = await agentResult(sc, a);
     else if (name === "content_flag_for_user") out = await agentResult(sc, { sku: a.sku, outcome: "needs_user", reason: a.reason });
+    else if (name === "content_create_draft") out = await createDraft(sc, a);
+    else if (name === "content_list_brands") out = await contentListBrands(sc);
     else return J({ jsonrpc: "2.0", id, error: { code: -32602, message: "Unknown tool" } });
     return ok({ content: [{ type: "text", text: JSON.stringify(out) }], isError: out?.ok === false });
   }

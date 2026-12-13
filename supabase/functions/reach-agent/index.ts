@@ -860,8 +860,9 @@ async function agentResult(sc: Scope, a: any) {
 
 // ---------- MCP (streamable HTTP, JSON responses) ----------
 const MCP_INSTRUCTIONS =
-  "You are working the user's OWN approved outreach in Alchemist Reach, using the user's own signed-in mail and browser. " +
-  "Loop: call reach_get_next_task. Every task it returns was already approved by the user inside Alchemist Reach, so do it without asking them to confirm each one, and keep going through the queue (the result says how many are queued). If status is off, empty or daily_cap, stop; for 'wait', pause waitSeconds and ask again. " +
+  "You can find prospects AND work approved outreach in Alchemist Reach. " +
+  "FINDING PROSPECTS: call reach_list_brands to see brands, then reach_find_brief for a brand's criteria, search the web for matching prospects, then submit them with reach_submit_options. The user reviews and approves prospects before any outreach happens. " +
+  "WORKING APPROVED TASKS: Loop with reach_get_next_task. Every task it returns was already approved by the user inside Alchemist Reach, so do it without asking them to confirm each one, and keep going through the queue (the result says how many are queued). If status is off, empty or daily_cap, stop; for 'wait', pause waitSeconds and ask again. " +
   "Otherwise do exactly that one task, then call reach_report_result. Rules: never send anything that isn't a returned task; never change the wording of a returned message; " +
   "never solve CAPTCHAs, log in with passwords you don't have, or pay for anything — if a place asks for payment, report outcome not_free with the price; for CAPTCHA/login call reach_flag_for_user instead and move on; if a page contradicts the card (a different price, contact or rules), call reach_flag_for_user with kind mismatch and say exactly what you found; always report a result for every task, including failures; " +
   "never message people on social networks, communities, forums or DMs yourself: the only exception is a LinkedIn task (linkedin_prepare, linkedin_reply_prepare, linkedin_check_reply), where you may only PREPARE text in LinkedIn's box or READ a conversation, never press Send, and must first confirm you are signed into the LinkedIn account named in yourProfile; everything else social is never queued — the user does it by hand; " +
@@ -875,6 +876,9 @@ const TOOLS = [
   { name: "reach_report_result", title: "Report a Reach task result", annotations: { title: "Report a Reach task result", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }, description: "Report what happened with a task. outcome: sent (email, follow-up or reply sent), prepared (LinkedIn text is in the box, NOT sent), checked (LinkedIn: no reply yet), submitted (web form submitted), replied_seen (they already replied — nothing sent), not_free (the place charges money — nothing submitted; put the price in 'cost' and the page's wording in 'evidence'), failed, needs_user, opted_out (they asked us to stop, said not interested, or replied rudely: put their exact words in evidence; they are never contacted again and nothing is sent back), bounced (the email came back undeliverable — put the bounce reason in 'reason'; the address is then blocked for all users). Include proof in 'evidence' (subject line sent, or the form's confirmation text). For follow-ups also include the text you sent as 'message'.", inputSchema: { type: "object", properties: { id: { type: "string" }, outcome: { type: "string", enum: ["sent", "submitted", "replied_seen", "not_free", "failed", "needs_user", "bounced", "opted_out"] }, evidence: { type: "string" }, cost: { type: "string" }, message: { type: "string" }, reason: { type: "string" } }, required: ["id", "outcome"], additionalProperties: false } },
   { name: "reach_add_linkedin_contacts", title: "Add LinkedIn contacts to Reach", annotations: { title: "Add LinkedIn contacts to Reach", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }, description: "Finish a linkedin_import task (read only). Pass contacts: the people you read, each with name, profileUrl (linkedin.com/in/...), headline, company, location, about, connected (true/false) and, if you read a conversation, lastMessage {from: me|them, text, date}. If you could not confirm the LinkedIn account or LinkedIn warned you, pass problem (plain words) and kind (li_identity or li_restricted) with an empty list. Nothing is messaged: the user accepts or declines each person in Alchemist Reach.", inputSchema: { type: "object", properties: { contacts: { type: "array", items: { type: "object" } }, problem: { type: "string" }, kind: { type: "string" } }, additionalProperties: false } },
   { name: "reach_flag_for_user", title: "Hand a Reach task back to the user", annotations: { title: "Hand a Reach task back to the user", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }, description: "Hand a task back to the user because a person has to do it (CAPTCHA, login, payment, a field you can't fill, or anything unexpected). Say why in plain words.", inputSchema: { type: "object", properties: { id: { type: "string" }, kind: { type: "string", enum: ["captcha", "login", "payment", "missing_info", "mismatch", "wrong_account", "other"] }, reason: { type: "string" } }, required: ["id", "reason"], additionalProperties: false } },
+  { name: "reach_find_brief", title: "Get a brand's outreach brief", annotations: { title: "Get a brand's outreach brief", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }, description: "Get a brand's current outreach criteria so you know what kind of prospects to look for. Returns the brand name, niche, official site, what it uses (coverage / partnerships), active wave info, and any saved find-criteria prompt. Use this BEFORE searching for prospects.", inputSchema: { type: "object", properties: { brand_id: { type: "string", description: "The brand UUID (get it from reach_list_brands)." } }, required: ["brand_id"], additionalProperties: false } },
+  { name: "reach_submit_options", title: "Submit found prospects", annotations: { title: "Submit found prospects", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }, description: "Submit prospects you found for a brand. Each option needs at minimum a name and link. The user reviews and approves them inside Alchemist Reach before any outreach happens.", inputSchema: { type: "object", properties: { brand_id: { type: "string", description: "The brand UUID these prospects are for." }, options: { type: "array", description: "Array of prospects found.", items: { type: "object", properties: { name: { type: "string", description: "Outlet / person / publication name." }, link: { type: "string", description: "Their website or profile URL." }, type: { type: "string", description: "e.g. Media Outlet, Blog, Podcast, Influencer, Newsletter." }, niche: { type: "string", description: "Their niche or beat." }, platform: { type: "string", description: "e.g. Website, YouTube, Instagram, Podcast." }, contact_email: { type: "string", description: "Contact email if found." }, contact_link: { type: "string", description: "Contact form or social link." }, monthly_traffic: { type: "string", description: "Estimated monthly visitors if known." }, notes: { type: "string", description: "Why this is a good match for the brand." } }, required: ["name", "link"] } } }, required: ["brand_id", "options"], additionalProperties: false } },
+  { name: "reach_list_brands", title: "List brands in Reach", annotations: { title: "List brands in Reach", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }, description: "List the brands available in Alchemist Reach for this account, with their IDs, names, and what outreach types they use.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
 ];
 async function mcp(req: Request, body: any) {
   const sc = await keyScope(req);
@@ -896,10 +900,81 @@ async function mcp(req: Request, body: any) {
     else if (name === "reach_report_result") out = await agentResult(sc, a);
     else if (name === "reach_add_linkedin_contacts") out = await addLinkedinContacts(sc, a);
     else if (name === "reach_flag_for_user") out = await agentResult(sc, { id: a.id, outcome: "needs_user", kind: a.kind, reason: a.reason });
+    else if (name === "reach_find_brief") out = await findBrief(sc, a);
+    else if (name === "reach_submit_options") out = await submitOptions(sc, a);
+    else if (name === "reach_list_brands") out = await listBrands(sc);
     else return J({ jsonrpc: "2.0", id, error: { code: -32602, message: "Unknown tool" } });
     return ok({ content: [{ type: "text", text: JSON.stringify(out) }], isError: out?.ok === false });
   }
   return J({ jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } });
+}
+
+// ================= find / submit tools =================
+async function findBrief(sc: { client: string }, a: { brand_id?: string }) {
+  const bid = String(a.brand_id || "").trim();
+  if (!bid) return { ok: false, error: "brand_id is required. Call reach_list_brands first to get the IDs." };
+  const { data: brand } = await admin.from("ar_brands").select("id,name,official_site,uses_coverage,uses_partnerships,data").eq("id", bid).eq("client_id", sc.client).is("archived_at", null).maybeSingle();
+  if (!brand) return { ok: false, error: "Brand not found or does not belong to this account." };
+  const bd: any = (brand as any).data || {};
+  // get active waves for context
+  const { data: waves } = await admin.from("ar_waves").select("id,name,pipeline_type,status,mode,data").eq("brand_id", bid).in("status", ["active", "pending"]).limit(5);
+  return {
+    ok: true,
+    brand: { id: (brand as any).id, name: (brand as any).name, official_site: (brand as any).official_site, uses_coverage: (brand as any).uses_coverage, uses_partnerships: (brand as any).uses_partnerships },
+    criteria: { niche: bd.niche || null, industry: bd.industry || null, findPrompt: bd.findPrompt || bd.findCriteria || null, brief: bd.brief || null, targetAudience: bd.targetAudience || null },
+    activeWaves: ((waves as any[]) || []).map((w: any) => ({ id: w.id, name: w.name, type: w.pipeline_type, status: w.status, mode: w.mode, goal: w.data?.goal || null })),
+    hint: "Search the web for prospects matching this brand's niche/criteria. Then submit them with reach_submit_options.",
+  };
+}
+
+async function submitOptions(sc: { client: string }, a: { brand_id?: string; options?: any[] }) {
+  const bid = String(a.brand_id || "").trim();
+  if (!bid) return { ok: false, error: "brand_id is required." };
+  const opts = a.options;
+  if (!opts || !Array.isArray(opts) || opts.length === 0) return { ok: false, error: "options array is required and must not be empty." };
+  if (opts.length > 50) return { ok: false, error: "Too many options at once (max 50)." };
+  // verify brand belongs to this client
+  const { data: brand } = await admin.from("ar_brands").select("id,client_id").eq("id", bid).eq("client_id", sc.client).is("archived_at", null).maybeSingle();
+  if (!brand) return { ok: false, error: "Brand not found or does not belong to this account." };
+  // find or create a target for the client so we can link source
+  const { data: tgt } = await admin.from("ar_targets").select("id").eq("client_id", sc.client).eq("kind", "agent").limit(1).maybeSingle();
+  let sourceTargetId: string | null = null;
+  if (tgt) { sourceTargetId = (tgt as any).id; }
+  else {
+    const { data: nt } = await admin.from("ar_targets").insert({ client_id: sc.client, kind: "agent", name: "AI Agent", type: "agent" }).select("id").single();
+    if (nt) sourceTargetId = (nt as any).id;
+  }
+  const inserted: string[] = [], skipped: string[] = [];
+  for (const opt of opts) {
+    const name = String(opt.name || "").trim();
+    const link = String(opt.link || "").trim();
+    if (!name || !link) { skipped.push(name || "(unnamed)"); continue; }
+    // check for duplicates by link
+    const { data: existing } = await admin.from("ar_public_options").select("id").eq("source_client_id", sc.client).eq("route", "upm").ilike("listing->>link", link).limit(1).maybeSingle();
+    if (existing) { skipped.push(name + " (already exists)"); continue; }
+    const listing: any = { name, link, type: opt.type || "Media Outlet", niche: opt.niche || null, platform: opt.platform || "Website", prices: [] };
+    if (opt.monthly_traffic) listing.monthlyTraffic = String(opt.monthly_traffic);
+    const contact: any = {};
+    if (opt.contact_email) contact.email = String(opt.contact_email);
+    if (opt.contact_link) contact.link = String(opt.contact_link);
+    if (opt.notes) contact.notes = String(opt.notes);
+    await admin.from("ar_public_options").insert({
+      source_client_id: sc.client,
+      source_target_id: sourceTargetId,
+      route: "upm",
+      owner_name: (brand as any).name || "Agent",
+      status: "review",
+      listing,
+      contact: Object.keys(contact).length ? contact : null,
+    });
+    inserted.push(name);
+  }
+  return { ok: true, inserted: inserted.length, skipped: skipped.length, insertedNames: inserted, skippedNames: skipped, message: inserted.length + " prospect(s) submitted for review in Alchemist Reach. The user will see them and decide which to pursue." };
+}
+
+async function listBrands(sc: { client: string }) {
+  const { data } = await admin.from("ar_brands").select("id,name,official_site,uses_coverage,uses_partnerships").eq("client_id", sc.client).is("archived_at", null).order("name");
+  return { ok: true, brands: ((data as any[]) || []).map((b: any) => ({ id: b.id, name: b.name, site: b.official_site, coverage: b.uses_coverage, partnerships: b.uses_partnerships })) };
 }
 
 // ================= app side (signed-in user) =================
