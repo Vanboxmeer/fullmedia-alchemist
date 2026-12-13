@@ -43,7 +43,7 @@ create policy "reel_skill_rules_select" on public.reel_skill_rules
   for select using (
     exists (
       select 1 from public.cc_user_brands ub
-      where ub.brand_id = reel_skill_rules.brand_id
+      where ub.brand::uuid = reel_skill_rules.brand_id
         and ub.user_id = auth.uid()
     )
   );
@@ -53,7 +53,7 @@ create policy "reel_skill_rules_manage" on public.reel_skill_rules
   for all using (
     exists (
       select 1 from public.cc_user_brands ub
-      where ub.brand_id = reel_skill_rules.brand_id
+      where ub.brand::uuid = reel_skill_rules.brand_id
         and ub.user_id = auth.uid()
     )
   );
