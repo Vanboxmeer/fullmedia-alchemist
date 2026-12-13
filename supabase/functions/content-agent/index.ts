@@ -51,7 +51,9 @@ const BROWSER_NETS: Record<string, { label: string; url: string }> = {
 };
 
 const MCP_INSTRUCTIONS =
-  "You can create draft posts (content_create_draft) and list brands (content_list_brands), as well as post the user's OWN approved Alchemist posts. To create content: call content_list_brands to see available brands, then content_create_draft with the copy. The draft goes to the user for review — it is NEVER posted automatically. To post approved content: loop with content_get_next_post. If status is off, empty, not_due or daily_cap, stop; if wait, pause waitSeconds then continue. " +
+  "You can audit the content calendar (content_audit), create draft posts (content_create_draft), render branded card images (content_render_card), and list brands (content_list_brands), as well as post the user's OWN approved Alchemist posts. " +
+  "Workflow: (1) content_list_brands to see brands. (2) content_audit to find what needs content — posts missing media, blog posts without social content. (3) content_create_draft to create new posts. (4) content_render_card to generate branded card images for posts. The draft goes to the user for review — it is NEVER posted automatically. " +
+  "To post approved content: loop with content_get_next_post. If status is off, empty, not_due or daily_cap, stop; if wait, pause waitSeconds then continue. " +
   "Otherwise do exactly that one post the way its instructions say, then call content_report_result. Never change the wording, hashtags or links. Never invent a link. " +
   "Never log in, type passwords or codes, solve CAPTCHAs or pay: hand the post back with outcome needs_user (or wrong_account) and the plain reason. Do not retry a failing step more than once. " +
   "IMPORTANT: before you stop on a post for ANY reason (it failed, something is blocked, you cannot continue), call content_report_result (outcome failed or needs_user, with the plain reason) so Alchemist shows the true status. Never only tell the user in chat.";
@@ -71,6 +73,8 @@ const TOOLS = [
   { name: "content_flag_for_user", description: "Hand a post back to the user (same as outcome needs_user).", inputSchema: { type: "object", properties: { sku: { type: "string" }, reason: { type: "string" } }, required: ["sku", "reason"], additionalProperties: false } },
   { name: "content_create_draft", description: "Create a new draft post in the content calendar. The user reviews and approves it inside Alchemist before it goes anywhere. Returns the new SKU.", inputSchema: { type: "object", properties: { brand: { type: "string", description: "Brand name (must match an existing brand exactly, e.g. 'SpinQuest')." }, post_idea: { type: "string", description: "Internal working title / idea for the post." }, post_copy: { type: "string", description: "The actual caption text." }, general_hashtags: { type: "string", description: "Hashtags (space or comma separated)." }, content_link: { type: "string", description: "URL the post links to (e.g. a wheel or quest URL)." }, scheduled_date: { type: "string", description: "Target date YYYY-MM-DD." }, active_platforms: { type: "string", description: "Which platforms, e.g. 'Instagram, TikTok, X'." }, content_type: { type: "string", description: "e.g. image, video, carousel." }, tone: { type: "string", description: "e.g. playful, professional, urgent." }, target_audience: { type: "string", description: "Who this post is for." }, real_time_event_tag: { type: "string", description: "If tied to a real event, describe it and date window." }, is_evergreen: { type: "boolean", description: "True if not tied to a specific date." } }, required: ["brand", "post_idea", "post_copy"], additionalProperties: false } },
   { name: "content_list_brands", description: "List the brands available for content creation, with their names.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "content_audit", description: "Audit the content calendar: find posts missing media, drafts needing attention, and blog posts without social content. Returns a per-brand summary.", inputSchema: { type: "object", properties: { brand: { type: "string", description: "Optional: audit only this brand. Omit to audit all brands." } }, additionalProperties: false } },
+  { name: "content_render_card", description: "Render a branded 1080×1350 card image (PNG) server-side and save it to the post's media_urls. Returns the public URL of the rendered image.", inputSchema: { type: "object", properties: { sku: { type: "string", description: "The content_calendar SKU (e.g. CCB00297)." }, slide: { type: "number", description: "Slide number: 1 for hero card, 2 for quest spotlight companion." }, headline_lines: { type: "array", items: { type: "string" }, description: "1-2 short headline lines for the card." }, fact_lines: { type: "array", items: { type: "string" }, description: "2-4 short fact/detail lines under the headline." }, wheel_name: { type: "string", description: "Name of the wheel/category shown as eyebrow text." }, location: { type: "string", description: "Location text (e.g. 'Toronto, Canada')." }, wheel_url: { type: "string", description: "URL for the QR code on the card (e.g. https://spinquest.app/w/<id>)." }, accent_hex: { type: "string", description: "Hex color for the card accent (e.g. '#1E2963')." }, wizard_url: { type: "string", description: "Public URL to the wizard variant PNG for this card." }, quest_name: { type: "string", description: "Slide 2 only: name of the quest for the spotlight card." } }, required: ["sku", "slide", "headline_lines", "fact_lines", "wheel_name", "wheel_url", "accent_hex"], additionalProperties: false } },
 ];
 
 type Scope = { keyId: string; client: string };
@@ -335,6 +339,97 @@ async function contentListBrands(sc: { client: string }) {
   };
 }
 
+async function contentAudit(sc: { client: string }, a: any) {
+  const brandFilter = String(a.brand || "").trim();
+  // get all brands for this client
+  const { data: arBrands } = await admin.from("ar_brands").select("id,name").eq("client_id", sc.client).is("archived_at", null).order("name");
+  const brandNames = ((arBrands as any[]) || []).map((b: any) => String(b.name));
+  const brands = brandFilter ? brandNames.filter((n) => n.toLowerCase() === brandFilter.toLowerCase()) : brandNames;
+  if (!brands.length) return { ok: false, error: brandFilter ? "Brand not found: " + brandFilter : "No brands found for this account." };
+
+  const results: any[] = [];
+  for (const brand of brands) {
+    // posts missing media
+    const { data: noMedia } = await admin.from("content_calendar").select("sku,post_idea,status,approval_status,scheduled_date")
+      .eq("brand", brand).is("deleted_at", null)
+      .or("media_urls.is.null,media_urls.eq.[]")
+      .not("status", "eq", "Archived")
+      .order("scheduled_date", { ascending: true }).limit(20);
+    // draft posts needing attention
+    const { data: drafts } = await admin.from("content_calendar").select("sku,post_idea,scheduled_date")
+      .eq("brand", brand).is("deleted_at", null)
+      .eq("status", "Draft").eq("approval_status", "Pending")
+      .order("scheduled_date", { ascending: true }).limit(20);
+    // approved posts not yet posted anywhere
+    const { data: approved } = await admin.from("content_calendar").select("sku,post_idea,scheduled_date")
+      .eq("brand", brand).is("deleted_at", null)
+      .eq("approval_status", "Approved")
+      .is("instagram_post_link", null).is("x_post_link", null).is("facebook_post_link", null)
+      .is("linkedin_post_link", null).is("tiktok_post_link", null)
+      .order("scheduled_date", { ascending: true }).limit(20);
+    // blog posts without matching content_calendar entry (SpinQuest-specific)
+    let blogGaps: any[] = [];
+    if (brand === "SpinQuest") {
+      const { data: gaps } = await admin.rpc("exec_sql", { sql: `
+        SELECT bp.id, bp.title, bp.slug, bp.status, bp.created_at::text
+        FROM blog_posts bp
+        WHERE bp.content_calendar_sku IS NULL
+          AND bp.status = 'published'
+        ORDER BY bp.created_at DESC LIMIT 10
+      ` });
+      // the rpc returns rows directly or in a nested structure
+      if (Array.isArray(gaps)) blogGaps = gaps;
+      else if (gaps && Array.isArray((gaps as any).rows)) blogGaps = (gaps as any).rows;
+    }
+    results.push({
+      brand,
+      missing_media: ((noMedia as any[]) || []).map((r: any) => ({ sku: r.sku, idea: r.post_idea, status: r.status, approval: r.approval_status, date: r.scheduled_date })),
+      pending_drafts: ((drafts as any[]) || []).map((r: any) => ({ sku: r.sku, idea: r.post_idea, date: r.scheduled_date })),
+      approved_not_posted: ((approved as any[]) || []).map((r: any) => ({ sku: r.sku, idea: r.post_idea, date: r.scheduled_date })),
+      blog_posts_without_social: blogGaps.map((r: any) => ({ id: r.id, title: r.title, slug: r.slug })),
+    });
+  }
+  return { ok: true, audit: results, hint: "Use content_create_draft to create posts for blog gaps, and content_render_card to generate images for posts missing media." };
+}
+
+async function contentRenderCard(sc: { client: string; keyId: string }, a: any) {
+  const sku = String(a.sku || "").trim();
+  if (!sku) return { ok: false, error: "sku is required." };
+  const slide = Number(a.slide || 1);
+  if (slide < 1 || slide > 4) return { ok: false, error: "slide must be 1-4." };
+  const headlineLines = Array.isArray(a.headline_lines) ? a.headline_lines.map((l: unknown) => String(l)) : [];
+  if (!headlineLines.length) return { ok: false, error: "headline_lines is required (array of 1-2 strings)." };
+  const factLines = Array.isArray(a.fact_lines) ? a.fact_lines.map((l: unknown) => String(l)) : [];
+  if (!factLines.length) return { ok: false, error: "fact_lines is required (array of 2-4 strings)." };
+  const wheelName = String(a.wheel_name || "").trim();
+  if (!wheelName) return { ok: false, error: "wheel_name is required." };
+  const wheelUrl = String(a.wheel_url || "").trim();
+  if (!wheelUrl) return { ok: false, error: "wheel_url is required." };
+  const accentHex = String(a.accent_hex || "#1E2963").trim();
+
+  const payload: any = { sku, slide, headline_lines: headlineLines, fact_lines: factLines, wheel_name: wheelName, wheel_url: wheelUrl, accent_hex: accentHex };
+  if (a.location) payload.location = String(a.location).trim();
+  if (a.wizard_url) payload.wizard_url = String(a.wizard_url).trim();
+  if (a.quest_name && slide >= 2) payload.quest_name = String(a.quest_name).trim();
+
+  try {
+    const resp = await fetch(URL_ + "/functions/v1/render-content-card", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + SERVICE },
+      body: JSON.stringify(payload),
+    });
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => "");
+      return { ok: false, error: "Render failed (" + resp.status + "): " + errText.slice(0, 300) };
+    }
+    const result = await resp.json();
+    await logIt(sc.client, sc.keyId, "render_card", "ok", sku + " slide " + slide);
+    return { ok: true, sku, slide, ...result };
+  } catch (e: any) {
+    return { ok: false, error: "Render request failed: " + (e.message || String(e)).slice(0, 200) };
+  }
+}
+
 async function mcp(req: Request, body: any) {
   const sc = await keyScope(req);
   if (!sc) return J({ jsonrpc: "2.0", id: body?.id ?? null, error: { code: -32001, message: "Key not recognised or revoked. Make a new one in Alchemist → Claude automation." } }, 401);
@@ -352,6 +447,8 @@ async function mcp(req: Request, body: any) {
     else if (name === "content_flag_for_user") out = await agentResult(sc, { sku: a.sku, outcome: "needs_user", reason: a.reason });
     else if (name === "content_create_draft") out = await createDraft(sc, a);
     else if (name === "content_list_brands") out = await contentListBrands(sc);
+    else if (name === "content_audit") out = await contentAudit(sc, a);
+    else if (name === "content_render_card") out = await contentRenderCard(sc, a);
     else return J({ jsonrpc: "2.0", id, error: { code: -32602, message: "Unknown tool" } });
     return ok({ content: [{ type: "text", text: JSON.stringify(out) }], isError: out?.ok === false });
   }
