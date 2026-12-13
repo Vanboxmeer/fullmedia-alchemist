@@ -1,8 +1,9 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
-// alchemist-ad-brief (v14, 2026-12-02: expanded scene styles — natural/warm/rustic/golden + neutral default palette) (v13: fallback fetch .md twin + /feed.xml) (v12: reader identifies as FullmediaAlchemist-LinkReader) (v10: refuses unreadable articles before charging; pasted text counts as the article) (v9: value-first video script for the brand's audience)
+// alchemist-ad-brief (v15, 2026-12-13: action:'reel' — AI reel script from skill library) (v14, 2026-12-02: expanded scene styles — natural/warm/rustic/golden + neutral default palette) (v13: fallback fetch .md twin + /feed.xml) (v12: reader identifies as FullmediaAlchemist-LinkReader) (v10: refuses unreadable articles before charging; pasted text counts as the article) (v9: value-first video script for the brand's audience)
 //
 // Video-first posts. POST { action:'brief', brand, title?, note?, url?, index?, total?, previous?[], scenes?[], kind? }
+// POST { action:'reel', brand, skill, brief, url? } -> { ok, script, post_copy, general_hashtags, hook, cta, skill_name, charged }
 //   -> { ok, post_copy, general_hashtags, location_tag, hook, lines:[{t,hl}], cta, scene, scene_spec|null, image|null, thin, note, charged }
 // style? = auto | anime | cartoon | lofi | storybook | neon | cinematic | natural | warm | rustic | golden (the scene is composed from what the post is about)
 // Reads the linked page (public pages only, every hop checked), writes the caption AND an on-screen script from what the page
@@ -372,6 +373,148 @@ Deno.serve(async (req: Request) => {
     if (!spec) { await sRefund('scene_failed'); return json({ error: 'The scene designer could not do that.' + (sCharged ? ' Your credit was returned.' : '') + ' Try describing it a little differently.' }, 502); }
     return json({ ok: true, scene: spec, charged: sCharged });
   }
+  // ── write a reel script from a skill template ─────────────────────────
+  if (body.action === 'reel') {
+    const skillSlug = clip(body.skill, 40);
+    const brief = clip(body.brief, 1500);
+    const reelUrl = clip(body.url, 1000);
+    if (!skillSlug) return json({ error: 'Pick a reel skill first.' }, 400);
+    if (!brief && !reelUrl) return json({ error: 'Add a brief or a link so the Alchemist knows what to write about.' }, 400);
+
+    const { data: okRate } = await supabase.rpc('check_assist_rate_limit', { p_user_id: userId });
+    if (okRate !== true) return json({ error: "That's a lot of requests this hour. Give the Alchemist a breather and try again later." }, 429);
+
+    // Load skill
+    const { data: skill } = await supabase.from('reel_skills').select('*').eq('slug', skillSlug).maybeSingle();
+    if (!skill) return json({ error: `Reel skill "${skillSlug}" not found.` }, 404);
+
+    // Load brand
+    const { data: rb } = await supabase.from('cc_brands')
+      .select('id, client_id, name, brand_mission, target_audience, brand_tone, proof_points, content_geo_scope, content_exclusions, content_agent_notes, primary_color, accent_color, default_motif, design_system')
+      .eq('name', brand).maybeSingle();
+    if (!rb) return json({ error: 'Brand not found.' }, 404);
+
+    // Load brand-specific corrections for this skill
+    const { data: rules } = await supabase.from('reel_skill_rules').select('corrections').eq('brand_id', rb.id).eq('skill_id', skill.id).maybeSingle();
+    const corrections = rules?.corrections || {};
+
+    // Credit check: 2 credits for a reel script
+    let rCharged = 0;
+    if (!isAdmin) {
+      if (!rb.client_id) return json({ error: 'No active plan found for this brand.' }, 400);
+      const { data: gr, error: ge } = await supabase.rpc('cc_check_and_consume', { p_client_id: rb.client_id, p_event_type: 'content_generated', p_brand_id: rb.id, p_campaign_id: null, p_content_sku: null, p_amount: 2 });
+      if (ge) return json({ error: 'Could not check your credits right now. Please try again.' }, 503);
+      const g = Array.isArray(gr) ? gr[0] : gr;
+      if (!g?.allowed) {
+        const left = Math.max(0, Number(g?.quota ?? 0) - Number(g?.used ?? 0));
+        return json({ error: g?.reason === 'burst_exceeded' ? `A reel script costs 2 credits and you have ${left} left for this 6-hour window.` : g?.reason === 'quota_exceeded' ? `A reel script costs 2 credits and you have ${left} left this month.` : `Could not write this reel: ${g?.reason || 'credit check failed'}.`, needCredits: true, cost: 2 }, 402);
+      }
+      rCharged = 2;
+    }
+    const rRefund = async (why: string) => {
+      if (!rCharged || !rb.client_id) return;
+      await supabase.from('cc_usage_events').insert({ client_id: rb.client_id, brand_id: rb.id, campaign_id: null, content_sku: null, event_type: 'content_generated', credits_consumed: -rCharged, metadata: { refund: true, reason: why } }).then(() => {}, () => {});
+    };
+
+    // Read linked page if provided
+    let reelPageBlock = '';
+    if (reelUrl && /^https?:\/\//i.test(reelUrl)) {
+      lastGetStatus = 0;
+      const f = await safeGet(reelUrl, 'text/html,*/*', /text\/html|application\/xhtml|text\/plain/, MAX_HTML);
+      if (f) {
+        const html = new TextDecoder('utf-8', { fatal: false }).decode(f.bytes);
+        const t = clip(meta(html, 'og:title') || (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || ''), 200);
+        const d = clip(meta(html, 'og:description') || meta(html, 'description'), 600);
+        const ptxt = pageText(html);
+        reelPageBlock = `Page title: ${t}\nPage description: ${d}\nPage text:\n${ptxt.slice(0, 3000)}`;
+      }
+    }
+
+    const ds = rb.design_system || {};
+    const brandBits = [
+      `Brand: ${rb.name}`,
+      clip(rb.brand_mission, 400) && `What it is for: ${clip(rb.brand_mission, 400)}`,
+      clip(rb.target_audience, 300) && `Who it is for: ${clip(rb.target_audience, 300)}`,
+      clip(rb.brand_tone, 200) && `How it sounds: ${clip(rb.brand_tone, 200)}`,
+      clip(rb.proof_points, 400) && `True specifics: ${clip(rb.proof_points, 400)}`,
+      (rb.primary_color || rb.accent_color) && `Brand colours: ${[rb.primary_color, rb.accent_color].filter(Boolean).join(' and ')}`,
+      ds.palette && `Palette: ${JSON.stringify(ds.palette).slice(0, 300)}`,
+      clip(rb.content_exclusions, 300) && `Never: ${clip(rb.content_exclusions, 300)}`,
+      clip(rb.content_agent_notes, 400) && `Owner rules: ${clip(rb.content_agent_notes, 400)}`,
+    ].filter(Boolean).join('\n');
+
+    const rNonce = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+    const exampleBlock = skill.example_script ? `\nHere is one complete example of a finished script for this skill:\n${JSON.stringify(skill.example_script, null, 2)}\n` : '';
+    const correctionsBlock = Object.keys(corrections).length ? `\nBrand-specific corrections for this skill:\n${JSON.stringify(corrections, null, 2)}\n` : '';
+
+    const rSystem = `You write short vertical reel scripts (9:16, 15-30 seconds) for brands. You fill a structured JSON script that a renderer will animate frame by frame. Answer by calling the reel_script tool exactly once and write no other text.
+
+SKILL: "${skill.name}" — ${skill.job}
+SCENE ORDER: ${JSON.stringify(skill.scene_order)}
+Each scene type has timing rules: ${JSON.stringify(skill.timing_rules)}
+${exampleBlock}${correctionsBlock}
+RULES:
+- Every scene in scene_order gets one entry in the script. Follow the exact order.
+- Text on screen: short, punchy, max 8 words per line. Plain language, no jargon.
+- hook text: 3-7 words that make the right person stop scrolling.
+- cta text: 2-4 words starting with a verb.
+- visual descriptions: what the renderer should show (a UI screenshot, a character action, a text bubble, a before/after split). Be specific enough to render.
+- post_copy: 2-3 sentence caption for the social post. No links or emails. Plain words.
+- general_hashtags: exactly 4-5 hashtags, letters and numbers only.
+- The script must be about the SUBJECT, not a generic brand ad.`;
+
+    const rUser = `<<<DATA_${rNonce}>>>\n${reelPageBlock ? 'LINKED PAGE:\n' + reelPageBlock + '\n\n' : ''}Brief: ${brief}\n\n${brandBits}\n<<<END_${rNonce}>>>\n\nWrite the reel script for the "${skill.name}" skill.`;
+
+    const reelTool = { name: 'reel_script', description: 'Return the reel script.', input_schema: {
+      type: 'object',
+      properties: {
+        ...(skill.script_schema?.properties || {}),
+        post_copy: { type: 'string' },
+        general_hashtags: { type: 'string' },
+      },
+      required: [...(skill.script_schema?.required || []), 'post_copy', 'general_hashtags'],
+    } };
+
+    let rOut: Record<string, unknown> | null = null;
+    for (let attempt = 0; attempt < 2 && !rOut; attempt++) {
+      try {
+        const res = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: { 'x-api-key': Deno.env.get('ANTHROPIC_API_KEY') ?? '', 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+          body: JSON.stringify({ model: MODEL, max_tokens: 2400, system: rSystem, messages: [{ role: 'user', content: rUser }], tools: [reelTool], tool_choice: { type: 'auto' } }),
+        });
+        if (res.ok) { const data = await res.json(); const got = data.content?.find((x: { type: string }) => x.type === 'tool_use')?.input ?? null; if (got) rOut = got; }
+        else console.error('alchemist-ad-brief reel: model error', res.status, (await res.text()).slice(0, 300));
+      } catch (e) { console.error('alchemist-ad-brief reel: call failed', (e as Error).message); }
+    }
+
+    if (!rOut || typeof rOut.post_copy !== 'string' || !String(rOut.post_copy).trim()) {
+      await rRefund('reel_failed');
+      return json({ error: 'The Alchemist could not write that reel.' + (rCharged ? ' Your credits were returned.' : '') + ' Try again.' }, 502);
+    }
+
+    const rTags = String(rOut.general_hashtags || '').split(/[\s,]+/).map((t: string) => t.replace(/^#+/, '').replace(/[^\p{L}\p{N}_]/gu, ''))
+      .filter(Boolean).filter((t: string, i: number, a: string[]) => a.findIndex((x: string) => x.toLowerCase() === t.toLowerCase()) === i).slice(0, 5).map((t: string) => '#' + t).join(' ');
+
+    // Extract hook and cta from the script
+    const rHook = clip(rOut.hook?.text || rOut.hook || '', 80);
+    const rCta = clip(rOut.cta?.text || rOut.cta || '', 40);
+
+    return json({
+      ok: true,
+      skill_slug: skill.slug,
+      skill_name: skill.name,
+      scene_order: skill.scene_order,
+      timing_rules: skill.timing_rules,
+      script: rOut,
+      post_copy: clip(String(rOut.post_copy).replace(/https?:\/\/\S+/g, '').trim(), 2000),
+      general_hashtags: rTags,
+      hook: rHook,
+      cta: rCta,
+      charged: rCharged,
+    });
+  }
+
   if (body.action && body.action !== 'brief') return json({ error: 'Unknown action.' }, 400);
 
   const title = clip(body.title, 150), note = clip(body.note, 1500), url = clip(body.url, 1000);
