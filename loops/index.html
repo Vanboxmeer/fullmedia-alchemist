@@ -1291,7 +1291,7 @@ function applyLook(l){
  S.words=l.words||'';$('words').value=S.words;S.fx=l.fx||'fade';$('fx').value=S.fx;
  S.wcol=l.wcol||'#ffffff';S.wsize=l.wsize||58;S.wpos=l.wpos||'bottom';syncText();
  setShape(l.shape||'wide',l.q||'std',l.pan,!!l.drift);
- if(l.bk){S.bk=Object.assign({},S.bk||{},l.bk);if(window.syncBk)syncBk(true)}
+ if(l.bk){var _bk=Object.assign({},l.bk);delete _bk.msg;S.bk=Object.assign({},S.bk||{},_bk);if(window.syncBk)syncBk(true)}
  S.seed=l.seed||1;S.mix=Object.assign({},S.mix,l.mix||{});MIXK.forEach(function(k){$('mix_'+k).value=Math.round(S.mix[k]*100);if(AU.gains[k])AU.gains[k].gain.value=S.mix[k]});
  S.beat=Object.assign({bpm:0,key:0,swing:null,cs:'',bass:'',hat:'',kick:'',snare:''},l.beat||{});syncBeat();
  refreshCols();refreshLayers();

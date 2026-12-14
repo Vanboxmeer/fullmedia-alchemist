@@ -4346,7 +4346,7 @@ function loopDesign(p, sh, words) {
   let spec = null;
   if (ov.scene) { sc = ov.scene; tx = 'none'; } else if (ov.spec && ov.spec.layers) { spec = ov.spec; sc = 'ai'; if (spec.sound) { gn = spec.sound.genre || gn; tx = spec.sound.texture || 'none'; } }
   if (ov.genre) { gn = ov.genre; if (gn === 'none') tx = 'none'; }
-  return { spec, scene: sc, loop: ov.len ? Math.max(6, Math.min(60, +ov.len)) : 15, speed: 1, words: words.join('\n'), fx: 'neon', wcol: '#ffffff', wsize: 58, wpos: (sh === 'portrait' || sh === 'feed') ? 'middle' : 'bottom', genre: gn, tex: tx, seed: 1 };
+  return { spec, scene: sc, loop: ov.len ? Math.max(6, Math.min(60, +ov.len)) : 15, speed: 1, words: words.join('\n'), fx: '', wcol: '#ffffff', wsize: 58, wpos: (sh === 'portrait' || sh === 'feed') ? 'middle' : 'bottom', genre: gn, tex: tx, seed: 1 };
 }
 function openLoopStudio(p, shapeIn, opts) {
   opts = opts || {};
