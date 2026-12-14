@@ -2632,7 +2632,7 @@ async function createCampaignFromComposer() {
   msg.innerHTML = '';
   const useList = comp.listOn && comp.items.length > 0;
   if (comp.listOn && !comp.items.length) return err('Add at least one item to the list, or switch back to one brief for all posts.');
-  if (prompt.length < 8) return under($('#compPrompt'), useList ? 'Add a line that ties the posts together — e.g. "Halloween events worth a spin this month".' : 'Tell me what the posts are about — a sentence or two is plenty. Or switch to 'My latest blog posts' above: no typing needed.');
+  if (prompt.length < 8) return under($('#compPrompt'), useList ? 'Add a line that ties the posts together — e.g. "Halloween events worth a spin this month".' : 'Tell me what the posts are about — a sentence or two is plenty. Or switch to \x27My latest blog posts\x27 above: no typing needed.');
   if (useList) { const pb = await itemsProblem(comp.items, link, (t) => { msg.innerHTML = '<div class="notice" style="margin-top:14px"></div>'; msg.firstChild.textContent = t; }); if (pb) { msg.innerHTML = ''; return pb === ITEM_INLINE ? undefined : err(pb); } msg.innerHTML = ''; }
   if (!link && !(useList && comp.items.every((it) => normalizeUrl(it.link)))) {
     $('#compLink').classList.add('err');
