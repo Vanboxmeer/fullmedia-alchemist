@@ -2191,12 +2191,14 @@ function renderHome() {
         <div id="compLong">
         <h2 style="margin-top:6px">What should we post about?</h2>
         <p class="sub">You bring the materials: a sentence is enough. Offer them with your credits and we transmute them together into captions, hashtags and designed images.</p>
-        <div class="qcard" id="qCard" aria-live="polite">
-          <div class="qc-top"><b>Quick: post about my latest blog posts</b></div>
+        <div class="seg" id="compSource" role="group" aria-label="Content source" style="margin-bottom:14px">
+          <button type="button" data-src="blog" aria-pressed="true">My latest blog posts</button>
+          <button type="button" data-src="brief" aria-pressed="false">My own brief</button>
+        </div>
+        <div id="qCard" aria-live="polite" style="margin-bottom:6px">
           <div id="qBody"><span class="muted small">Looking at your blog…</span></div>
         </div>
-        <div class="or-line"><span>or tell me what to post about</span></div>
-        <div id="ownBrief">
+        <div id="ownBrief" style="display:none">
         <textarea class="textarea" id="compPrompt" maxlength="2000" placeholder="e.g. Our autumn menu launches Oct 20 — pumpkin cold brew and two new pastries. Get people in for opening weekend."></textarea>
         <button type="button" class="plist-toggle" id="plistToggle" aria-expanded="${comp.listOn}">☰ ${comp.listOn ? 'Back to one brief for all posts' : 'One post per event, product or link'}</button>
         <div id="compList"></div>
@@ -2385,8 +2387,26 @@ function wireComposer(prefill) {
   $('#plistToggle').onclick = () => { comp.listOn = !comp.listOn; paintCompList(); if (comp.listOn) { const f = $('#compList .pitem-link'); if (f) f.focus(); } };
   paintCompList();
   comp.endState = {}; wireEndingField({}, $('#compFine'), comp.endState, 'cp');
-  $('#compGo').onclick = () => createCampaignFromComposer();
-  $('#compPrompt').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) createCampaignFromComposer(); });
+  /* Unified source toggle: blog vs own brief */
+  const srcSeg = $('#compSource');
+  if (srcSeg) {
+    const setSource = (src) => {
+      S._compSrc = src;
+      $$('#compSource [data-src]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.src === src ? 'true' : 'false'));
+      const qc = $('#qCard'); if (qc) qc.style.display = src === 'blog' ? '' : 'none';
+      const ob = $('#ownBrief'); if (ob) ob.style.display = src === 'brief' ? '' : 'none';
+      const go = $('#compGo'); if (go) go.innerHTML = icons.spark + ' Transmute';
+      optSummary();
+    };
+    $$('#compSource [data-src]').forEach((b) => b.onclick = () => setSource(b.dataset.src));
+    S._compSrc = S._compSrc || 'blog';
+    setSource(S._compSrc);
+  }
+  $('#compGo').onclick = () => {
+    if (S._compSrc === 'blog') { const n = quickN(); quickSaveN(n); blogFromForm(n); }
+    else createCampaignFromComposer();
+  };
+  $('#compPrompt').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { if (S._compSrc !== 'blog') createCampaignFromComposer(); } });
   if (prefill) $('#compPrompt').value = prefill;
 }
 
@@ -2461,16 +2481,15 @@ function paintQuick() {
         <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><label class="small muted" style="display:grid;gap:3px;min-width:200px;flex:1">Voice-over (reads the script)<select class="input" id="qVoice">${voiceOptions((voiceLoad(), S.vopt.voice || ''))}</select></label>
         <label class="small muted" style="display:grid;gap:3px;min-width:200px;flex:1">Words on screen<select class="input" id="qWords">${wordsOptions(wordsMode(), !!S.vopt.voice)}</select></label>
         <button type="button" class="btn btn-ghost btn-sm" id="qVoiceSet" title="Voice, tone, accent, pace, emotion and pronunciation">🎙 Voice settings &amp; preview</button></div></div></div>
-      <div class="qc-act"><div class="stepper" id="qStep"><button type="button" id="qMinus" aria-label="Fewer posts">−</button><output id="qN">${n}</output><button type="button" id="qPlus" aria-label="More posts">+</button></div>
-      <button type="button" class="btn btn-gold btn-lg" id="qGo">${icons.spark} Make ${n} ${kind === 'loop' ? 'video' : 'post'}${n === 1 ? '' : 's'}</button></div>
-      <p class="hint" style="margin-top:8px">${kind === 'loop' ? `Looks at your blog when you press it, then makes one short video (${LOOP_SHAPES[shp]}) for each of your newest posts: a script from the article, two new pictures drawn just for it${(S.vopt && S.vopt.voice) ? ', a spoken voice-over' : ''}, your logo and colours, and the link in the caption. ✦ ${quickVidCost(n)} credits. Nothing to type.` : `Looks at your blog when you press it, then makes one 3-image post for each of your newest posts (last 60 days only). ✦ ${costOf(n, QUICK_FMT)} credits. Nothing to type.`}</p>
+      <div class="qc-act"><div class="stepper" id="qStep"><button type="button" id="qMinus" aria-label="Fewer posts">−</button><output id="qN">${n}</output><button type="button" id="qPlus" aria-label="More posts">+</button></div></div>
+      <p class="hint" style="margin-top:8px">${kind === 'loop' ? `Reads your blog when you press Transmute, then makes one short video (${LOOP_SHAPES[shp]}) for each of your newest posts: a script from the article, two new pictures drawn just for it${(S.vopt && S.vopt.voice) ? ', a spoken voice-over' : ''}, your logo and colours, and the link in the caption. ✦ ${quickVidCost(n)} credits. Nothing to type.` : `Reads your blog when you press Transmute, then makes one 3-image post for each of your newest posts (last 60 days only). ✦ ${costOf(n, QUICK_FMT)} credits. Nothing to type.`}</p>
       <div id="qNone"></div>`;
     $$('#qKind [data-k]').forEach((b) => b.onclick = () => { S._qkind = b.dataset.k === 'loop' ? 'loop' : 'pictures'; draw(); });
     $$('#qShape [data-s]').forEach((b) => b.onclick = () => { quickSet('fa-quick-shape', b.dataset.s); draw(); });
     { const qv = $('#qVoice'); if (qv) qv.onchange = () => { voiceLoad(); S.vopt.voice = qv.value; voiceStore(); draw(); }; const qw = $('#qWords'); if (qw) qw.onchange = () => { voiceLoad(); S.vopt.vwords = qw.value; voiceStore(); draw(); }; const qs = $('#qVoiceSet'); if (qs) qs.onclick = () => openVoiceSheet(draw); }
     $('#qMinus').onclick = () => { if (n > 1) { n--; quickSaveN(n); draw(); } };
     $('#qPlus').onclick = () => { if (n < QUICK_MAX) { n++; quickSaveN(n); draw(); } };
-    $('#qGo').onclick = () => { quickSaveN(n); blogFromForm(n); };
+
   };
   draw();
 }
@@ -2493,8 +2512,8 @@ function quickNoneWhy(d, days) {
 function paintQuickNone(d) {
   const box = $('#qNone'); if (!box) return;
   const days = (d && d.fresh_days) || 60, unknown = d && d.configured === false;
-  if (d && d.blocked) { box.innerHTML = '<div class="notice" style="margin-top:12px"><p class="small" style="margin:0">Your website is blocking automatic readers, so I can’t see your blog. In your site’s firewall or bot protection, allow requests whose User-Agent contains <b>FullmediaAlchemist-LinkReader</b>, then press the button again.</p></div>'; return; }
-  box.innerHTML = `<div class="notice" style="margin-top:12px"><p class="small" style="margin:0 0 10px">${unknown ? 'I don’t know where this brand’s blog is yet.' : quickNoneWhy(d, days)} Paste your blog’s address, save it, and press the button again.</p>
+  if (d && d.blocked) { box.innerHTML = '<div class="notice" style="margin-top:12px"><p class="small" style="margin:0">Your website is blocking automatic readers, so I can’t see your blog. In your site’s firewall or bot protection, allow requests whose User-Agent contains <b>FullmediaAlchemist-LinkReader</b>, then press Transmute again.</p></div>'; return; }
+  box.innerHTML = `<div class="notice" style="margin-top:12px"><p class="small" style="margin:0 0 10px">${unknown ? 'I don’t know where this brand’s blog is yet.' : quickNoneWhy(d, days)} Paste your blog’s address, save it, and press Transmute again.</p>
     <div class="qc-act"><input class="input" id="qUrl" style="flex:1;min-width:200px" maxlength="300" placeholder="https://yourbrand.com/blog" aria-label="Your blog address"><button type="button" class="btn btn-ghost" id="qSave">Save</button></div>
     <div id="qMsg2" class="small" style="margin-top:8px"></div></div>`;
   $('#qSave').onclick = async () => {
@@ -2510,7 +2529,7 @@ async function blogFromForm(want) {
   const msg = $('#compMsg');
   const err = (t) => { msg.innerHTML = '<div class="notice bad" style="margin-top:14px"></div>'; msg.firstChild.textContent = t; };
   msg.innerHTML = '';
-  const goBtn = $('#qGo'); if (goBtn) { goBtn.disabled = true; goBtn.textContent = 'Looking at your blog…'; }
+  const goBtn = $('#compGo'); if (goBtn) { goBtn.disabled = true; goBtn.textContent = 'Looking at your blog…'; }
   let look;
   try { look = await quickLook(); } catch (e) { paintQuick(); if (e.status === 401) return; return err('Couldn’t look at your blog just now. Try again in a moment.'); }
   const days = look.fresh_days || 60;
@@ -2538,7 +2557,7 @@ async function blogFromForm(want) {
     wireCampSlots(msg, sl, () => { msg.innerHTML = '<div class="notice ok" style="margin-top:14px">A slot is free. Press Transmute again.</div>'; });
     return;
   }
-  const btn = $('#qGo'); if (btn) btn.disabled = true;
+  const btn = $('#compGo'); if (btn) btn.disabled = true;
   const b = brew('Reading your blog', ['Reading your latest posts…', 'Choosing a different angle for each…', 'Writing captions…', 'Designing the images…', 'Pointing every post at its article…', 'Almost there…'],
     'Takes about a minute. Keep this tab open.', { give: `${materialsShort()} + ✦ ${cost}`, get: `${count} post${count === 1 ? '' : 's'}` });
   const compTone = $('#compTone') ? $('#compTone').value : '';
@@ -2613,7 +2632,7 @@ async function createCampaignFromComposer() {
   msg.innerHTML = '';
   const useList = comp.listOn && comp.items.length > 0;
   if (comp.listOn && !comp.items.length) return err('Add at least one item to the list, or switch back to one brief for all posts.');
-  if (prompt.length < 8) return under($('#compPrompt'), useList ? 'Add a line that ties the posts together — e.g. "Halloween events worth a spin this month".' : 'Tell me what the posts are about — a sentence or two is plenty. Or use the blog box above: no typing needed.');
+  if (prompt.length < 8) return under($('#compPrompt'), useList ? 'Add a line that ties the posts together — e.g. "Halloween events worth a spin this month".' : 'Tell me what the posts are about — a sentence or two is plenty. Or switch to 'My latest blog posts' above: no typing needed.');
   if (useList) { const pb = await itemsProblem(comp.items, link, (t) => { msg.innerHTML = '<div class="notice" style="margin-top:14px"></div>'; msg.firstChild.textContent = t; }); if (pb) { msg.innerHTML = ''; return pb === ITEM_INLINE ? undefined : err(pb); } msg.innerHTML = ''; }
   if (!link && !(useList && comp.items.every((it) => normalizeUrl(it.link)))) {
     $('#compLink').classList.add('err');
@@ -4323,7 +4342,7 @@ function _runLoopHidden(p) {
   const onMsg = (ev) => {
     if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
     const m = ev.data || {};
-    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } if (!slides.length) { const ps = await loopPostSlides(p); ps.forEach((x) => slides.push(x)); } if (lm.own && slides.length && assets && charInPictures()) { assets.mascot = ''; assets.poses = {}; } /* 2026-12-08: the character is already drawn into its own pictures; never a second copy on top */ } const rc = null; /* 2026-12-08: a video drawn by the queue is always a fresh design, never a replay of an old saved one */ const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); const vc = isAd ? await voiceGet(p.sku) : null; if (vc && vc.length) { const md = await voiceDur(vc); if (md) dz.loop = Math.max(dz.loop, Math.min(60, Math.round(lm.beats.length * (md + .5) + 3.2))); } frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, brandPal: pal, sound: ds.sound || null, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand, voice: vc || null, words: (vc && vc.length) ? (lm.words || 'show') : (lm.words === 'caption' ? 'caption' : 'show') } : null, recipe: rc, design: dz, auto: true }, location.origin); } });
+    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } /* 2026-12-13: removed loopPostSlides fallback for ad mode — card PNGs have text overlay, causing text-on-text */ if (lm.own && slides.length && assets && charInPictures()) { assets.mascot = ''; assets.poses = {}; } /* 2026-12-08: the character is already drawn into its own pictures; never a second copy on top */ } const rc = null; /* 2026-12-08: a video drawn by the queue is always a fresh design, never a replay of an old saved one */ const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); const vc = isAd ? await voiceGet(p.sku) : null; if (vc && vc.length) { const md = await voiceDur(vc); if (md) dz.loop = Math.max(dz.loop, Math.min(60, Math.round(lm.beats.length * (md + .5) + 3.2))); } frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, brandPal: pal, sound: ds.sound || null, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand, voice: vc || null, words: (vc && vc.length) ? (lm.words || 'show') : (lm.words === 'caption' ? 'caption' : 'show') } : null, recipe: rc, design: dz, auto: true }, location.origin); } });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); if (m.recipe && m.recipe.ad && m.recipe.ad.beats && m.recipe.ad.beats.length) saveLoopPlan([p.sku], (m.recipe.shape || sh), { beats: m.recipe.ad.beats, hls: m.recipe.ad.hls || [], cta: m.recipe.ad.cta || lm.cta || '' }); }
     else if (m.type === 'loops-close') cleanup();
     else if (m.type === 'loops-recorded') { posterSet(p.sku, m.poster); toast('Video ready on this post.', 'ok'); cleanup(); nextVideoInQueue(p.sku); cloudSaveVideo(p.sku); }
@@ -4358,7 +4377,7 @@ function openLoopStudio(p, shapeIn, opts) {
   const onMsg = (ev) => {
     if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
     const m = ev.data || {};
-    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } if (!slides.length) { const ps = await loopPostSlides(p); ps.forEach((x) => slides.push(x)); } if (lm.own && slides.length && assets && charInPictures()) { assets.mascot = ''; assets.poses = {}; } /* 2026-12-08: the character is already drawn into its own pictures; never a second copy on top */ } const rc = !opts.fresh && lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; /* Make it again = a fresh design; Edit keeps yours */ const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); const vc = isAd ? await voiceGet(p.sku) : null; if (vc && vc.length) { const md = await voiceDur(vc); if (md) dz.loop = Math.max(dz.loop, Math.min(60, Math.round(lm.beats.length * (md + .5) + 3.2))); } frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, brandPal: pal, sound: ds.sound || null, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand, voice: vc || null, words: (vc && vc.length) ? (lm.words || 'show') : (lm.words === 'caption' ? 'caption' : 'show') } : null, recipe: rc, design: dz, auto: !!opts.auto }, location.origin); } });
+    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } /* 2026-12-13: removed loopPostSlides fallback for ad mode — card PNGs have text overlay, causing text-on-text */ if (lm.own && slides.length && assets && charInPictures()) { assets.mascot = ''; assets.poses = {}; } /* 2026-12-08: the character is already drawn into its own pictures; never a second copy on top */ } const rc = !opts.fresh && lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; /* Make it again = a fresh design; Edit keeps yours */ const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); const vc = isAd ? await voiceGet(p.sku) : null; if (vc && vc.length) { const md = await voiceDur(vc); if (md) dz.loop = Math.max(dz.loop, Math.min(60, Math.round(lm.beats.length * (md + .5) + 3.2))); } frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, brandPal: pal, sound: ds.sound || null, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand, voice: vc || null, words: (vc && vc.length) ? (lm.words || 'show') : (lm.words === 'caption' ? 'caption' : 'show') } : null, recipe: rc, design: dz, auto: !!opts.auto }, location.origin); } });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); if (m.recipe && m.recipe.ad && m.recipe.ad.beats && m.recipe.ad.beats.length) saveLoopPlan([p.sku], (m.recipe.shape || sh), { beats: m.recipe.ad.beats, hls: m.recipe.ad.hls || [], cta: m.recipe.ad.cta || lm.cta || '' }); try { renderCampaign(); } catch (e) {} toast('Loop saved to this post.', 'ok'); }
     else if (m.type === 'loops-close') sheet.close();
     else if (m.type === 'loops-recorded') { posterSet(p.sku, m.poster); toast('Video ready on this post.', 'ok'); cloudSaveVideo(p.sku); setTimeout(() => { sheet.close(); repaintLoopBlocks(p.sku); try { renderCampaign(); } catch (e) {} nextVideoInQueue(p.sku); }, 1200); }
