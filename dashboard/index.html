@@ -2396,6 +2396,7 @@ function wireComposer(prefill) {
       const qc = $('#qCard'); if (qc) qc.style.display = src === 'blog' ? '' : 'none';
       const ob = $('#ownBrief'); if (ob) ob.style.display = src === 'brief' ? '' : 'none';
       const go = $('#compGo'); if (go) go.innerHTML = icons.spark + ' Transmute';
+      const of = $('#compOut'); if (of) { const ofw = of.closest('.out-field') || of.parentElement; if (ofw) ofw.style.display = src === 'blog' ? 'none' : '';}
       optSummary();
     };
     $$('#compSource [data-src]').forEach((b) => b.onclick = () => setSource(b.dataset.src));
