@@ -193,6 +193,7 @@ async function research(): Promise<string> {
       method: 'POST',
       headers: { 'x-api-key': ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({ model: RESEARCH_MODEL, max_tokens: 900, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }], messages: [{ role: 'user', content: RESEARCH_PROMPT }] }),
+      signal: AbortSignal.timeout(40000),
     });
     if (!r.ok) return '';
     const j = await r.json();
@@ -214,6 +215,7 @@ async function editorReview(title: string, dek: string, body: string, existing: 
         tools: [{ name: 'verdict', description: 'Return the editor verdict.', input_schema: { type: 'object', properties: { pass: { type: 'boolean' }, failures: { type: 'array', items: { type: 'string' }, description: 'Each failed point with a specific instruction for fixing it. Empty if pass.' } }, required: ['pass', 'failures'] } }],
         tool_choice: { type: 'tool', name: 'verdict' },
       }),
+      signal: AbortSignal.timeout(30000),
     });
     if (!r.ok) return { pass: false, failures: [`editor unavailable (${r.status})`] };
     const j = await r.json();
@@ -228,7 +230,7 @@ async function callClaude(user: string): Promise<{ title: string; dek: string; t
     method: 'POST',
     headers: { 'x-api-key': ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({
-      model: MODEL, max_tokens: 6000, system: SYSTEM, messages: [{ role: 'user', content: user }],
+      model: MODEL, max_tokens: 4000, system: SYSTEM, messages: [{ role: 'user', content: user }],
       tools: [{
         name: 'publish_article', description: 'Return the finished article.',
         input_schema: {
@@ -247,6 +249,7 @@ async function callClaude(user: string): Promise<{ title: string; dek: string; t
       }],
       tool_choice: { type: 'tool', name: 'publish_article' },
     }),
+    signal: AbortSignal.timeout(40000),
   });
   if (!r.ok) return { error: `anthropic ${r.status}: ${(await r.text()).slice(0, 200)}` };
   const j = await r.json();
@@ -261,6 +264,7 @@ Deno.serve(async (req) => {
   if (!CC_KEY || (req.headers.get('x-cc-key') || '').trim() !== CC_KEY) return json({ error: 'unauthorized' }, 401);
   if (!ANTHROPIC_KEY) return json({ error: 'ANTHROPIC_API_KEY is not set' }, 500);
   const body = await req.json().catch(() => ({}));
+  const t0 = Date.now();
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const today = new Date().toISOString().slice(0, 10);
 
@@ -304,7 +308,8 @@ Deno.serve(async (req) => {
   let feedback = '';
   let art: Awaited<ReturnType<typeof callClaude>> | null = null; let issues: string[] = [];
   let lastDraft: Awaited<ReturnType<typeof callClaude>> | null = null;
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (Date.now() - t0 > 100000) { issues = ['wall-time budget exceeded']; break; }
     const r = await callClaude(baseUser + feedback);
     if ('error' in r) { issues = [r.error]; continue; }
     const cleaned = sanitize(r.body_html, hrefs);
@@ -313,6 +318,7 @@ Deno.serve(async (req) => {
     issues = problems(title, dek, cleaned);
     if (!title) issues.push('missing title');
     if (!issues.length) {
+      if (Date.now() - t0 > 110000) { art = { ...r, title, dek, body_html: cleaned }; break; }
       const review = await editorReview(title, dek, cleaned, existing);
       if (review.pass) { art = { ...r, title, dek, body_html: cleaned }; break; }
       issues = review.failures;
@@ -349,4 +355,4 @@ Deno.serve(async (req) => {
   return json({ ok: true, trendLed, researched: !!trend, slug, title: plain(art.title), url: `https://www.fullmediaalchemist.com/blog/${slug}/` });
 });
 
-// redeploy marker 2026-12-11a
+// redeploy marker 2026-12-15a - timeout fixes: 2 attempts, per-call AbortSignal, wall-time budget, max_tokens 4000
