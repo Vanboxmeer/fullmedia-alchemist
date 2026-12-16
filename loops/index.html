@@ -1466,8 +1466,8 @@ $('wpos').addEventListener('change',function(e){S.wpos=e.target.value});
    music styles (from Brand voice & sound, or picked for it from its name), its own key, its own energy and how much
    sound effects it uses. The user's own beat choices still win. */
 function brandSnd(){return(BI&&BI.sound)||{}}
-function musicOff(){var sd=brandSnd();return sd.music==='off'||!(sd.genres||[]).filter(function(k){return GEN[k]}).length}
-/* 2026-12-11: no default sound. A video has music only when its brand picked music styles; nothing is added on its own */
+function musicOff(){var sd=brandSnd();return sd.music==='off'}
+/* 2026-12-16: default sound ON. SFX always play. Music picks a random genre when the brand has no sound config. */
 function brandGenre(fb){var sd=brandSnd();if(musicOff())return'none';var g=(sd.genres||[]).filter(function(k){return GEN[k]}),sku=String((window.EMBX&&EMBX.sku)||'');
  if(!g.length){var r=mkRnd(brandSeed()^0x3b9),pool=['chill','lofi','house','synth','tropical','cinematic','acoustic','hiphop','upbeat'],a=pool[Math.floor(r()*pool.length)],b=pool[Math.floor(r()*pool.length)];g=a===b?[a]:[a,b]}
  return g.length?g[hashStr(sku+'g')%g.length]:fb}
@@ -2691,7 +2691,7 @@ if(EMB){
  window.addEventListener('message',function(ev){
   if(ev.origin!==location.origin)return;var m=ev.data||{};if(m.type!=='loops-init')return;
   EMBX=m;if(m.recentThemes&&m.recentThemes.length)window._parentRecentThemes=m.recentThemes;
-  var A=m.assets||{};BI.font=A.font||'';BI.roles=m.brandPal||null;BI.sound=m.sound||null;if((!BI.sound||BI.sound.sfx==='off')&&!m.recipe){S.sfxOff=true;if($('sfxOn'))$('sfxOn').checked=false}BI.pal=palFromBrand(m.palette);BI.msgs=(m.words||[]).filter(Boolean);BI.on=true;
+  var A=m.assets||{};BI.font=A.font||'';BI.roles=m.brandPal||null;BI.sound=m.sound||null;if((BI.sound&&BI.sound.sfx==='off')&&!m.recipe){S.sfxOff=true;if($('sfxOn'))$('sfxOn').checked=false}BI.pal=palFromBrand(m.palette);BI.msgs=(m.words||[]).filter(Boolean);BI.on=true;
   $('brandBox').style.display='';
   var done=0,fin=function(){
    if(++done<2)return;
