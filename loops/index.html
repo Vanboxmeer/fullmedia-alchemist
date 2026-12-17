@@ -2440,8 +2440,13 @@ function voxLoad(list){
 function voxRender(){
  var A=BI.ad;if(!A||!VOX.clips){return}
  var L=S.loop,sig=L+':'+A.beats.length;if(sig===VOX.sig)return;VOX.sig=sig;
- var OC=window.OfflineAudioContext||window.webkitOfflineAudioContext,end=Math.min(3.2,L*.25),body=L-end,n=A.beats.length,slot=body/n,tok=++VOX.tok,oc=new OC(2,Math.ceil(L*SR),SR);
- var spans=[],t=.12;VOX.clips.forEach(function(b,i){if(!b||i>=n)return;var ideal=i*slot+.12,start=Math.max(ideal,t),rt=Math.min(1.3,Math.max(1,b.duration/Math.max(.5,slot-.15)));var sr=oc.createBufferSource();sr.buffer=b;sr.playbackRate.value=rt;sr.connect(oc.destination);sr.start(start);var end=start+b.duration/rt;spans.push([start,end]);t=end+.04});VOX.spans=spans;
+ var OC=window.OfflineAudioContext||window.webkitOfflineAudioContext,end=Math.min(3.2,L*.25),body=L-end,n=A.beats.length,tok=++VOX.tok,oc=new OC(2,Math.ceil(L*SR),SR);
+ /* 2026-12-17: variable slot sizing weighted by beat text length, no speed-up, 0.25s gaps */
+ var wts=[],wtSum=0;for(var wi=0;wi<n;wi++){var wl=A.beats[wi]?String(A.beats[wi].text||A.beats[wi]).length:20;wts.push(wl);wtSum+=wl}
+ if(!wtSum)wtSum=n*20;
+ var GAP=0.25,spans=[],t=0.12,cum=0;
+ VOX.clips.forEach(function(b,i){if(!b||i>=n)return;var ideal=cum/wtSum*body+0.12;var start=Math.max(ideal,t);var sr=oc.createBufferSource();sr.buffer=b;sr.playbackRate.value=1;sr.connect(oc.destination);sr.start(start);var clipEnd=start+b.duration;spans.push([start,clipEnd]);t=clipEnd+GAP;cum+=wts[i]});
+ VOX.spans=spans;
  oc.startRendering().then(function(buf){if(tok!==VOX.tok)return;VOX.buf=buf;if(AU.playing)startSound(phaseNow())}).catch(function(e){VOX.err=String(e&&e.message||e);VOX.want=false});
 }
 setInterval(function(){if(!S.recording)try{voxRender()}catch(e){VOX.err=String(e&&e.message||e)}},700);
