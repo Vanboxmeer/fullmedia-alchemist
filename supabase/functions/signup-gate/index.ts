@@ -15,7 +15,17 @@
 //
 // GET  ?config            -> { siteKey }  (empty when Turnstile is not set up yet)
 // POST { email, app, token? } -> { ok, ticket? , existing? } or { ok:false, error, code }
+//
+// PAY-FIRST SIGN-UP FOR AGENTS (Fullmedia Alchemist only). An agent can't pass the person check, so the only way
+// it gets a new account is by a paid plan:
+// POST { action:"agent_checkout", email, brandName, plan:"starter"|"growth"|"agency", interval?:"monthly"|"annual", agentName? }
+//   -> { ok, checkoutUrl, claim }  The agent gives checkoutUrl to its person, who pays on Stripe's own page.
+//      Nothing is created until alchemist-stripe-webhook sees that checkout paid.
+// POST { action:"agent_claim", claim }
+//   -> { ok, status:"waiting_for_payment" } until paid, then ONCE { ok, status:"ready", contentKey, reachKey, contentMcpUrl,
+//      reachMcpUrl, signInUrl }. After that, { ok, status:"claimed" } with no keys.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import Stripe from "https://esm.sh/stripe@14.21.0?target=deno";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const ALLOWED = /^https:\/\/((www\.)?(spinquest\.app|fullmediaalchemist\.com)|[a-z0-9-]+-upm-agency\.vercel\.app)$/i;
@@ -63,6 +73,98 @@ async function turnstileOk(token: string, ip: string) {
   } catch (_e) { return false; }
 }
 
+const SITE = "https://www.fullmediaalchemist.com";
+const FN = Deno.env.get("SUPABASE_URL")! + "/functions/v1";
+const AGENT_IP_PER_HOUR = 3, AGENT_EMAIL_PER_DAY = 3;
+function b64key(prefix: string) {
+  const a = crypto.getRandomValues(new Uint8Array(32)); let s = ""; a.forEach((x) => (s += String.fromCharCode(x)));
+  return prefix + btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+const AJ = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "no-store" } });
+
+async function agentCheckout(req: Request, b: any) {
+  const key = (Deno.env.get("ALCHEMIST_STRIPE_SECRET_KEY") || "").trim();
+  if (!key) return AJ({ ok: false, code: "unavailable", error: "Paid sign-up is not switched on yet." }, 503);
+  const email = String(b.email || "").trim().toLowerCase().slice(0, 254);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return AJ({ ok: false, code: "email", error: "Give the person's real email address." }, 400);
+  if (SMS.has(email.split("@")[1])) return AJ({ ok: false, code: "email", error: "Use a regular email address, not a text-message address." }, 400);
+  const c = canon(email);
+  const brandName = String(b.brandName || "").trim().replace(/\s+/g, " ");
+  if (brandName.length < 2 || brandName.length > 80) return AJ({ ok: false, code: "brand", error: "brandName must be 2 to 80 characters." }, 400);
+  const planKey = String(b.plan || "").trim().toLowerCase();
+  const interval = b.interval === "annual" ? "annual" : "monthly";
+  const { data: plan } = await admin.from("cc_plans").select("key,name,tagline,price_cents,annual_price_cents,brands_included,posts_included_monthly,active").eq("key", planKey).maybeSingle();
+  const unit = plan ? Number(interval === "annual" ? plan.annual_price_cents : plan.price_cents) || 0 : 0;
+  if (!plan || !plan.active || unit <= 0) {
+    const { data: ps } = await admin.from("cc_plans").select("key,price_cents").eq("active", true).gt("price_cents", 0).order("price_cents");
+    return AJ({ ok: false, code: "plan", error: "Choose a paid plan.", plans: (ps || []).map((p: any) => ({ plan: p.key, monthlyUsd: p.price_cents / 100 })) }, 400);
+  }
+  const { data: ex } = await admin.rpc("cc_email_exists", { p_canon: c });
+  if (ex === true) return AJ({ ok: false, code: "existing", error: "This email already has an account. The person can sign in at " + SITE + "/login and connect you from there." }, 409);
+  const { data: taken } = await admin.from("cc_brands").select("id").eq("name", brandName).maybeSingle();
+  if (taken) return AJ({ ok: false, code: "brand_taken", error: "That brand name is already in use. Add a word to tell it apart." }, 409);
+
+  const ip = clientIp(req);
+  const ipHash = ip ? await sha("sg|" + ip) : "";
+  if (await isTor(ip)) return AJ({ ok: false, code: "blocked", error: "New accounts can't be started from this network." }, 403);
+  const hourAgo = new Date(Date.now() - 3600_000).toISOString(), dayAgo = new Date(Date.now() - 86400_000).toISOString();
+  if (ipHash) {
+    const { count } = await admin.from("agent_signups").select("id", { count: "exact", head: true }).eq("ip_hash", ipHash).gte("created_at", hourAgo);
+    if ((count || 0) >= AGENT_IP_PER_HOUR) return AJ({ ok: false, code: "rate", error: "Too many tries. Try again in an hour." }, 429);
+  }
+  const { count: ec } = await admin.from("agent_signups").select("id", { count: "exact", head: true }).eq("email_canon", c).gte("created_at", dayAgo);
+  if ((ec || 0) >= AGENT_EMAIL_PER_DAY) return AJ({ ok: false, code: "rate", error: "Too many tries for this email today." }, 429);
+
+  const claim = b64key("cls_");
+  const agentName = String(b.agentName || "").trim().slice(0, 60) || null;
+  const { data: row, error } = await admin.from("agent_signups").insert({ email, email_canon: c, brand_name: brandName, plan_key: plan.key, billing_interval: interval, agent_name: agentName, claim_hash: await sha(claim), ip_hash: ipHash || null }).select("id").single();
+  if (error || !row) { console.error("agent_signups insert", error?.message); return AJ({ ok: false, code: "server", error: "Something went wrong. Try again." }, 500); }
+
+  const stripe = new Stripe(key, { apiVersion: "2024-06-20" });
+  const meta = { type: "ccb_agent_signup", agent_signup_id: row.id, ccb_plan_key: plan.key, ccb_interval: interval };
+  try {
+    const desc = (plan.tagline && String(plan.tagline).trim()) || `${plan.brands_included} brand${plan.brands_included === 1 ? "" : "s"}, ${plan.posts_included_monthly} content pieces per month`;
+    const session = await stripe.checkout.sessions.create({
+      mode: "subscription", payment_method_types: ["card"], customer_email: email,
+      line_items: [{ price_data: { currency: "usd", unit_amount: unit, recurring: { interval: interval === "annual" ? "year" : "month" }, product_data: { name: `Fullmedia Alchemist — ${plan.name}`, description: desc } }, quantity: 1 }],
+      success_url: `${SITE}/login/?agent_signup=paid&email=${encodeURIComponent(email)}`,
+      cancel_url: `${SITE}/?agent_signup=cancelled`,
+      metadata: meta,
+      subscription_data: { metadata: { type: "ccb_subscription", agent_signup_id: row.id, ccb_plan_key: plan.key, ccb_interval: interval } },
+      allow_promotion_codes: false,
+    });
+    await admin.from("agent_signups").update({ stripe_session_id: session.id }).eq("id", row.id);
+    return AJ({ ok: true, checkoutUrl: session.url, claim, plan: plan.key, interval, priceUsd: unit / 100,
+      next: "Give checkoutUrl to the person. Nothing is created until they pay. Then call agent_claim with claim to get the agent keys (once)." });
+  } catch (e: any) {
+    await admin.from("agent_signups").update({ status: "failed", error: String(e?.message || e).slice(0, 300) }).eq("id", row.id);
+    return AJ({ ok: false, code: "stripe", error: "Could not start checkout." }, 502);
+  }
+}
+
+async function agentClaim(b: any) {
+  const claim = String(b.claim || "").trim();
+  if (!claim.startsWith("cls_") || claim.length < 30 || claim.length > 90) return AJ({ ok: false, code: "claim", error: "Unknown claim." }, 404);
+  const { data: r } = await admin.from("agent_signups").select("id,status,client_id,user_id,email,created_at").eq("claim_hash", await sha(claim)).maybeSingle();
+  const row: any = r;
+  if (!row) return AJ({ ok: false, code: "claim", error: "Unknown claim." }, 404);
+  if (row.status === "pending") return AJ({ ok: true, status: Date.now() - new Date(row.created_at).getTime() > 86400_000 ? "expired" : "waiting_for_payment" });
+  if (row.status === "claimed") return AJ({ ok: true, status: "claimed", note: "Keys were already handed out. The person can make new ones in the app." });
+  if (row.status !== "paid" || !row.client_id) return AJ({ ok: true, status: row.status === "needs_review" ? "needs_review" : "failed", note: "Payment was received but the account needs a person at Fullmedia Alchemist to finish it." });
+  // Mark first, so two calls at once can't both get keys.
+  const { data: won } = await admin.from("agent_signups").update({ status: "claimed", claimed_at: new Date().toISOString() }).eq("id", row.id).eq("status", "paid").select("id");
+  if (!won || !won.length) return AJ({ ok: true, status: "claimed" });
+  const ck = b64key("cak_"), rk = b64key("rak_");
+  const { error } = await admin.from("ar_agent_keys").insert([
+    { client_id: row.client_id, brand_id: null, label: "Agent sign-up (Content)", key_hash: await sha(ck), key_prefix: ck.slice(0, 8), created_by: row.user_id },
+    { client_id: row.client_id, brand_id: null, label: "Agent sign-up (Reach)", key_hash: await sha(rk), key_prefix: rk.slice(0, 8), created_by: row.user_id },
+  ]);
+  if (error) { await admin.from("agent_signups").update({ status: "paid", claimed_at: null }).eq("id", row.id); return AJ({ ok: false, code: "server", error: "Try again." }, 500); }
+  return AJ({ ok: true, status: "ready", contentKey: ck, reachKey: rk,
+    contentMcpUrl: FN + "/content-agent?key=" + ck, reachMcpUrl: FN + "/reach-agent?key=" + rk,
+    signInUrl: SITE + "/login", note: "Keep these keys secret. The person signs in with their email to see the account." });
+}
+
 function log(kind: string, detail: string) { console.log("signup-gate refused:", kind, detail.slice(0, 200)); }
 
 Deno.serve(async (req) => {
@@ -72,6 +174,8 @@ Deno.serve(async (req) => {
   if (req.method === "GET") return J(req, { siteKey: siteKey && hasSecret ? siteKey : "" });
   if (req.method !== "POST") return J(req, { ok: false, error: "POST only" }, 405);
   let b: any = {}; try { b = await req.json(); } catch { return J(req, { ok: false, error: "Bad request" }, 400); }
+  if (b.action === "agent_checkout") return agentCheckout(req, b);
+  if (b.action === "agent_claim") return agentClaim(b);
   const email = String(b.email || "").trim().toLowerCase().slice(0, 254);
   const app = b.app === "alchemist" ? "alchemist" : "spinquest";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return J(req, { ok: false, code: "email", error: "Enter a valid email address." }, 400);
