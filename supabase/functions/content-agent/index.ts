@@ -51,9 +51,9 @@ const BROWSER_NETS: Record<string, { label: string; url: string }> = {
 };
 
 const MCP_INSTRUCTIONS =
-  "You can audit the content calendar (content_audit), create draft posts (content_create_draft), render branded card images (content_render_card), and list brands (content_list_brands), as well as post the user's OWN approved Alchemist posts. " +
-  "Workflow: (1) content_list_brands to see brands. (2) content_audit to find what needs content — posts missing media, blog posts without social content. (3) content_create_draft to create new posts. (4) content_render_card to generate branded card images for posts. The draft goes to the user for review — it is NEVER posted automatically. " +
-  "To post approved content: loop with content_get_next_post. If status is off, empty, not_due or daily_cap, stop; if wait, pause waitSeconds then continue. " +
+  "You work the user's OWN Fullmedia Alchemist content. Two jobs. " +
+  "MAKE CONTENT: content_list_brands shows the brands this key may use and whether each already has posts with images today. content_generate runs the app's own Generate Content for one brand (the same engine as the Transmute button; it writes the captions and designs the images, you never write copy yourself) and waits for it; if it is still running, check content_generation_status. New posts wait in Alchemist for the user's approval; nothing is posted. Generating uses the account's Alchemist credits like the app does. If it says there are no fresh blog posts, call content_generate again with source 'brief' and a one-line topic taken from the brand's own site or blog; never invent facts. " +
+  "POST APPROVED CONTENT: loop with content_get_next_post. If status is off, empty, not_due or daily_cap, stop; if wait, pause waitSeconds then continue. " +
   "Otherwise do exactly that one post the way its instructions say, then call content_report_result. Never change the wording, hashtags or links. Never invent a link. " +
   "Never log in, type passwords or codes, solve CAPTCHAs or pay: hand the post back with outcome needs_user (or wrong_account) and the plain reason. Do not retry a failing step more than once. " +
   "IMPORTANT: before you stop on a post for ANY reason (it failed, something is blocked, you cannot continue), call content_report_result (outcome failed or needs_user, with the plain reason) so Alchemist shows the true status. Never only tell the user in chat.";
@@ -71,10 +71,15 @@ const TOOLS = [
     reason: { type: "string", description: "For failed / needs_user: the plain reason." },
   }, required: ["sku"], additionalProperties: false } },
   { name: "content_flag_for_user", description: "Hand a post back to the user (same as outcome needs_user).", inputSchema: { type: "object", properties: { sku: { type: "string" }, reason: { type: "string" } }, required: ["sku", "reason"], additionalProperties: false } },
-  { name: "content_create_draft", description: "Create a new draft post in the content calendar. The user reviews and approves it inside Alchemist before it goes anywhere. Returns the new SKU.", inputSchema: { type: "object", properties: { brand: { type: "string", description: "Brand name (must match an existing brand exactly, e.g. 'SpinQuest')." }, post_idea: { type: "string", description: "Internal working title / idea for the post." }, post_copy: { type: "string", description: "The actual caption text." }, general_hashtags: { type: "string", description: "Hashtags (space or comma separated)." }, content_link: { type: "string", description: "URL the post links to (e.g. a wheel or quest URL)." }, scheduled_date: { type: "string", description: "Target date YYYY-MM-DD." }, active_platforms: { type: "string", description: "Which platforms, e.g. 'Instagram, TikTok, X'." }, content_type: { type: "string", description: "e.g. image, video, carousel." }, tone: { type: "string", description: "e.g. playful, professional, urgent." }, target_audience: { type: "string", description: "Who this post is for." }, real_time_event_tag: { type: "string", description: "If tied to a real event, describe it and date window." }, is_evergreen: { type: "boolean", description: "True if not tied to a specific date." } }, required: ["brand", "post_idea", "post_copy"], additionalProperties: false } },
-  { name: "content_list_brands", description: "List the brands available for content creation, with their names.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
-  { name: "content_audit", description: "Audit the content calendar: find posts missing media, drafts needing attention, and blog posts without social content. Returns a per-brand summary.", inputSchema: { type: "object", properties: { brand: { type: "string", description: "Optional: audit only this brand. Omit to audit all brands." } }, additionalProperties: false } },
-  { name: "content_render_card", description: "Render a branded 1080×1350 card image (PNG) server-side and save it to the post's media_urls. Returns the public URL of the rendered image.", inputSchema: { type: "object", properties: { sku: { type: "string", description: "The content_calendar SKU (e.g. CCB00297)." }, slide: { type: "number", description: "Slide number: 1 for hero card, 2 for quest spotlight companion." }, headline_lines: { type: "array", items: { type: "string" }, description: "1-2 short headline lines for the card." }, fact_lines: { type: "array", items: { type: "string" }, description: "2-4 short fact/detail lines under the headline." }, wheel_name: { type: "string", description: "Name of the wheel/category shown as eyebrow text." }, location: { type: "string", description: "Location text (e.g. 'Toronto, Canada')." }, wheel_url: { type: "string", description: "URL for the QR code on the card (e.g. https://spinquest.app/w/<id>)." }, accent_hex: { type: "string", description: "Hex color for the card accent (e.g. '#1E2963')." }, wizard_url: { type: "string", description: "Public URL to the wizard variant PNG for this card." }, quest_name: { type: "string", description: "Slide 2 only: name of the quest for the spotlight card." } }, required: ["sku", "slide", "headline_lines", "fact_lines", "wheel_name", "wheel_url", "accent_hex"], additionalProperties: false } },
+  { name: "content_list_brands", description: "List the brands this key may make content for, with today's state (posts made today, and how many have images).", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "content_generate", description: "Run the app's own Generate Content for one brand: it makes a new campaign and finished posts (captions + designed images) exactly as the Transmute button does, then they wait in Alchemist for the user's approval. Nothing is posted. Uses the account's Alchemist credits. Waits up to about 2 minutes; if still running, returns job_id for content_generation_status.", inputSchema: { type: "object", properties: {
+    brand: { type: "string", description: "Brand name exactly as content_list_brands shows it." },
+    count: { type: "number", description: "How many posts (1 to 3). Default 1." },
+    source: { type: "string", enum: ["blog", "brief"], description: "blog (default): one post from each of the brand's newest blog posts. brief: posts about the topic in 'brief'." },
+    brief: { type: "string", description: "For source brief: one or two plain lines on what the post is about, taken from the brand's own site or blog." },
+    today: { type: "string", description: "Today's date YYYY-MM-DD in the brand's own time zone (optional)." },
+  }, required: ["brand"], additionalProperties: false } },
+  { name: "content_generation_status", description: "Check a content_generate job that was still running.", inputSchema: { type: "object", properties: { job_id: { type: "string" } }, required: ["job_id"], additionalProperties: false } },
 ];
 
 type Scope = { keyId: string; client: string };
@@ -267,168 +272,134 @@ async function agentResult(sc: Scope, a: any) {
   return { ok: true, recorded: d.state };
 }
 
-// ================= content creation tools =================
-async function createDraft(sc: { client: string; keyId: string }, a: any) {
-  const brand = String(a.brand || "").trim();
-  if (!brand) return { ok: false, error: "brand is required. Call content_list_brands to see available brands." };
-  const postIdea = String(a.post_idea || "").trim();
-  if (!postIdea) return { ok: false, error: "post_idea is required." };
-  const postCopy = String(a.post_copy || "").trim();
-  if (!postCopy) return { ok: false, error: "post_copy is required." };
-  // verify brand exists for this client
-  const { data: brandRow } = await admin.from("ar_brands").select("id,name").eq("client_id", sc.client).ilike("name", brand).is("archived_at", null).limit(1).maybeSingle();
-  // also check cc_user_brands as a fallback
-  let brandName = brand;
-  if (brandRow) brandName = (brandRow as any).name;
-  // get next SKU
-  const { data: maxSku } = await admin.from("content_calendar").select("sku").order("sku", { ascending: false }).limit(1).maybeSingle();
-  let nextNum = 1;
-  if (maxSku) {
-    const m = String((maxSku as any).sku || "").match(/CCB(\d+)/);
-    if (m) nextNum = parseInt(m[1], 10) + 1;
-  }
-  const sku = "CCB" + String(nextNum).padStart(5, "0");
-  const hashtags = String(a.general_hashtags || "").trim();
-  const contentLink = String(a.content_link || "").trim();
-  const copyPlusGeneral = [postCopy, contentLink, hashtags].filter(Boolean).join("
+// ================= Generate Content (2026-12-26) =================
+// Brad: the agent must use the app's OWN tools. content_generate runs the same path as the
+// dashboard's Transmute button: create-campaign, then alchemist-generate (which calls the
+// generate-campaign-content engine with every access, credit and limit check it already makes).
+// Both need the user's own session, so the function opens a short session for the person who made
+// this key (or, for an older key with no maker, the account user who holds this brand), uses it
+// only for these two calls, and closes it when the job ends. The session never leaves the server.
+const UUIDX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
-");
-  const row: any = {
-    sku,
-    brand: brandName,
-    post_idea: postIdea,
-    post_copy: postCopy,
-    general_hashtags: hashtags || null,
-    copy_plus_general: copyPlusGeneral,
-    content_link: contentLink || null,
-    status: "Draft",
-    approval_status: "Pending",
-    active_platforms: a.active_platforms || null,
-    content_type: a.content_type || null,
-    tone: a.tone || null,
-    target_audience: a.target_audience || null,
-    real_time_event_tag: a.real_time_event_tag || null,
-    is_evergreen: a.is_evergreen === true,
-  };
-  if (a.scheduled_date && /^\d{4}-\d{2}-\d{2}$/.test(String(a.scheduled_date))) {
-    row.scheduled_date = a.scheduled_date;
-    // also set the display day
-    const d = new Date(a.scheduled_date + "T12:00:00Z");
-    row.scheduled_day = d.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+async function brandOf(sc: Scope, brand: string) {
+  const { data } = await admin.from("cc_brands").select("id,name,client_id,default_platforms").eq("name", brand).eq("client_id", sc.client).maybeSingle();
+  return data as any;
+}
+async function actingUser(sc: Scope, brand: string): Promise<{ id: string; email: string } | null> {
+  const { data: k } = await admin.from("ar_agent_keys").select("created_by").eq("id", sc.keyId).maybeSingle();
+  const ids: string[] = [];
+  if ((k as any)?.created_by) ids.push((k as any).created_by);
+  const { data: g } = await admin.from("cc_user_brands").select("user_id,created_at").eq("client_id", sc.client).eq("brand", brand).order("created_at", { ascending: true });
+  for (const r of (g as any[]) || []) if (!ids.includes(r.user_id)) ids.push(r.user_id);
+  for (const id of ids) {
+    const { data: ok } = await admin.from("cc_user_brands").select("brand").eq("user_id", id).eq("brand", brand).maybeSingle();
+    if (!ok) continue;
+    const { data: u } = await admin.auth.admin.getUserById(id);
+    if (u?.user?.email) return { id, email: u.user.email };
   }
-  const { error } = await admin.from("content_calendar").insert(row);
-  if (error) return { ok: false, error: "Could not create draft: " + error.message };
-  await logIt(sc.client, sc.keyId, "create_draft", "created", sku + " " + brandName + ": " + postIdea);
-  return { ok: true, sku, brand: brandName, message: "Draft created as " + sku + ". The user will see it in Alchemist and can review/approve it. It will NOT be posted until approved." };
+  return null;
+}
+async function openSession(email: string): Promise<string> {
+  const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email });
+  const hashed = (data as any)?.properties?.hashed_token;
+  if (error || !hashed) throw new Error("Could not open a session for this account.");
+  const anon = createClient(URL_, ANON, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: v, error: ve } = await anon.auth.verifyOtp({ type: "magiclink", token_hash: hashed });
+  if (ve || !v?.session?.access_token) throw new Error("Could not open a session for this account.");
+  return v.session.access_token;
+}
+async function closeSession(token: string) { try { await admin.auth.admin.signOut(token, "local"); } catch (_e) { /* best effort */ } }
+async function callFn(name: string, token: string, body: unknown) {
+  const r = await fetch(URL_ + "/functions/v1/" + name, { method: "POST", headers: { authorization: "Bearer " + token, apikey: ANON, "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || (j as any)?.error) throw new Error(String((j as any)?.error || ("HTTP " + r.status)).slice(0, 300));
+  return j as any;
+}
+async function jobView(sc: Scope, id: string) {
+  const { data: j } = await admin.from("cc_gen_jobs").select("id,brand,campaign_id,status,result,error,created_at,finished_at").eq("id", id).maybeSingle();
+  if (!j) return null;
+  const b = await brandOf(sc, String((j as any).brand || ""));
+  if (!b) return null;
+  const res: any = (j as any).result || {}, err: any = (j as any).error || {};
+  const skus: string[] = Array.isArray(res.skus) ? res.skus : [];
+  let posts: any[] = [];
+  if (skus.length) {
+    const { data: rows } = await admin.from("content_calendar").select("sku,post_idea,approval_status,media_urls,video_url,scheduled_date").in("sku", skus).is("deleted_at", null);
+    posts = ((rows as any[]) || []).map((r) => ({ sku: r.sku, idea: clean(r.post_idea, 140), approval: r.approval_status, images: Array.isArray(r.media_urls) ? r.media_urls.length : 0, video: !!r.video_url, date: r.scheduled_date }));
+  }
+  const errMsg = clean(err?.body?.error || err?.error || "", 300);
+  return { job_id: (j as any).id, brand: (j as any).brand, campaign_id: (j as any).campaign_id, status: (j as any).status, created: posts.length, posts,
+    ...(errMsg ? { error: errMsg } : {}),
+    message: (j as any).status === "done" ? posts.length + " post(s) made. They wait in Alchemist for the user's approval." : (j as any).status === "running" ? "Still running. Call content_generation_status again in a minute." : "It did not make posts" + (errMsg ? ": " + errMsg : ".") };
 }
 
-async function contentListBrands(sc: { client: string }) {
-  // list brands from ar_brands for this client
-  const { data: arBrands } = await admin.from("ar_brands").select("id,name,official_site").eq("client_id", sc.client).is("archived_at", null).order("name");
-  // also get distinct brand names from content_calendar as a fallback
-  const { data: ccBrands } = await admin.rpc("exec_sql", { sql: "SELECT DISTINCT brand FROM content_calendar WHERE brand IS NOT NULL ORDER BY brand" }).maybeSingle();
-  const calBrands = new Set<string>();
-  // fallback: just query distinct brands directly
-  const { data: distinctBrands } = await admin.from("content_calendar").select("brand").not("brand", "is", null).limit(100);
-  if (distinctBrands) for (const r of (distinctBrands as any[])) calBrands.add(String(r.brand));
-  return {
-    ok: true,
-    brands: ((arBrands as any[]) || []).map((b: any) => ({ id: b.id, name: b.name, site: b.official_site })),
-    calendarBrands: [...calBrands],
-    hint: "Use the brand name exactly as shown when calling content_create_draft.",
-  };
+async function genBrands(sc: Scope) {
+  const { data: bs } = await admin.from("cc_brands").select("name").eq("client_id", sc.client).order("name");
+  const names = ((bs as any[]) || []).map((b) => String(b.name)).filter((n) => !/archived/i.test(n));
+  const today = ymd(new Date()), yday = ymd(new Date(Date.now() - 86400000));
+  const { data: rows } = names.length ? await admin.from("content_calendar").select("brand,media_urls,created_at").in("brand", names).is("deleted_at", null).gte("created_at", yday + "T00:00:00Z") : { data: [] as any[] };
+  const by = new Map<string, { made: number; withImages: number }>();
+  for (const r of (rows as any[]) || []) { if (String(r.created_at).slice(0, 10) !== today) continue; const x = by.get(r.brand) || { made: 0, withImages: 0 }; x.made++; if (Array.isArray(r.media_urls) && r.media_urls.length) x.withImages++; by.set(r.brand, x); }
+  return { ok: true, today_utc: today, brands: names.map((n) => ({ name: n, today: by.get(n) || { made: 0, withImages: 0 } })) };
 }
 
-async function contentAudit(sc: { client: string }, a: any) {
-  const brandFilter = String(a.brand || "").trim();
-  // get all brands for this client
-  const { data: arBrands } = await admin.from("ar_brands").select("id,name").eq("client_id", sc.client).is("archived_at", null).order("name");
-  const brandNames = ((arBrands as any[]) || []).map((b: any) => String(b.name));
-  const brands = brandFilter ? brandNames.filter((n) => n.toLowerCase() === brandFilter.toLowerCase()) : brandNames;
-  if (!brands.length) return { ok: false, error: brandFilter ? "Brand not found: " + brandFilter : "No brands found for this account." };
-
-  const results: any[] = [];
-  for (const brand of brands) {
-    // posts missing media
-    const { data: noMedia } = await admin.from("content_calendar").select("sku,post_idea,status,approval_status,scheduled_date")
-      .eq("brand", brand).is("deleted_at", null)
-      .or("media_urls.is.null,media_urls.eq.[]")
-      .not("status", "eq", "Archived")
-      .order("scheduled_date", { ascending: true }).limit(20);
-    // draft posts needing attention
-    const { data: drafts } = await admin.from("content_calendar").select("sku,post_idea,scheduled_date")
-      .eq("brand", brand).is("deleted_at", null)
-      .eq("status", "Draft").eq("approval_status", "Pending")
-      .order("scheduled_date", { ascending: true }).limit(20);
-    // approved posts not yet posted anywhere
-    const { data: approved } = await admin.from("content_calendar").select("sku,post_idea,scheduled_date")
-      .eq("brand", brand).is("deleted_at", null)
-      .eq("approval_status", "Approved")
-      .is("instagram_post_link", null).is("x_post_link", null).is("facebook_post_link", null)
-      .is("linkedin_post_link", null).is("tiktok_post_link", null)
-      .order("scheduled_date", { ascending: true }).limit(20);
-    // blog posts without matching content_calendar entry (SpinQuest-specific)
-    let blogGaps: any[] = [];
-    if (brand === "SpinQuest") {
-      const { data: gaps } = await admin.rpc("exec_sql", { sql: `
-        SELECT bp.id, bp.title, bp.slug, bp.status, bp.created_at::text
-        FROM blog_posts bp
-        WHERE bp.content_calendar_sku IS NULL
-          AND bp.status = 'published'
-        ORDER BY bp.created_at DESC LIMIT 10
-      ` });
-      // the rpc returns rows directly or in a nested structure
-      if (Array.isArray(gaps)) blogGaps = gaps;
-      else if (gaps && Array.isArray((gaps as any).rows)) blogGaps = (gaps as any).rows;
-    }
-    results.push({
-      brand,
-      missing_media: ((noMedia as any[]) || []).map((r: any) => ({ sku: r.sku, idea: r.post_idea, status: r.status, approval: r.approval_status, date: r.scheduled_date })),
-      pending_drafts: ((drafts as any[]) || []).map((r: any) => ({ sku: r.sku, idea: r.post_idea, date: r.scheduled_date })),
-      approved_not_posted: ((approved as any[]) || []).map((r: any) => ({ sku: r.sku, idea: r.post_idea, date: r.scheduled_date })),
-      blog_posts_without_social: blogGaps.map((r: any) => ({ id: r.id, title: r.title, slug: r.slug })),
-    });
-  }
-  return { ok: true, audit: results, hint: "Use content_create_draft to create posts for blog gaps, and content_render_card to generate images for posts missing media." };
-}
-
-async function contentRenderCard(sc: { client: string; keyId: string }, a: any) {
-  const sku = String(a.sku || "").trim();
-  if (!sku) return { ok: false, error: "sku is required." };
-  const slide = Number(a.slide || 1);
-  if (slide < 1 || slide > 4) return { ok: false, error: "slide must be 1-4." };
-  const headlineLines = Array.isArray(a.headline_lines) ? a.headline_lines.map((l: unknown) => String(l)) : [];
-  if (!headlineLines.length) return { ok: false, error: "headline_lines is required (array of 1-2 strings)." };
-  const factLines = Array.isArray(a.fact_lines) ? a.fact_lines.map((l: unknown) => String(l)) : [];
-  if (!factLines.length) return { ok: false, error: "fact_lines is required (array of 2-4 strings)." };
-  const wheelName = String(a.wheel_name || "").trim();
-  if (!wheelName) return { ok: false, error: "wheel_name is required." };
-  const wheelUrl = String(a.wheel_url || "").trim();
-  if (!wheelUrl) return { ok: false, error: "wheel_url is required." };
-  const accentHex = String(a.accent_hex || "#1E2963").trim();
-
-  const payload: any = { sku, slide, headline_lines: headlineLines, fact_lines: factLines, wheel_name: wheelName, wheel_url: wheelUrl, accent_hex: accentHex };
-  if (a.location) payload.location = String(a.location).trim();
-  if (a.wizard_url) payload.wizard_url = String(a.wizard_url).trim();
-  if (a.quest_name && slide >= 2) payload.quest_name = String(a.quest_name).trim();
-
+async function genStart(sc: Scope, a: any) {
+  const brandName = clean(a.brand, 80);
+  if (!brandName) return { ok: false, error: "brand is required. Call content_list_brands first." };
+  const b = await brandOf(sc, brandName);
+  if (!b) return { ok: false, error: "That brand is not in this account." };
+  const count = Math.max(1, Math.min(3, Math.round(Number(a.count) || 1)));
+  const source = a.source === "brief" ? "brief" : "blog";
+  const brief = clean(a.brief, 600);
+  if (source === "brief" && brief.length < 8) return { ok: false, error: "For source brief, give a one or two line brief taken from the brand's own site or blog." };
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(String(a.today || "")) ? String(a.today) : ymd(new Date());
+  const end = ymd(new Date(Date.parse(today + "T12:00:00Z") + 14 * 86400000));
+  const plats = (Array.isArray(b.default_platforms) && b.default_platforms.length ? b.default_platforms : ["instagram", "facebook", "linkedin", "x"]).map((p: unknown) => String(p)).slice(0, 10);
+  const who = await actingUser(sc, brandName);
+  if (!who) return { ok: false, error: "No user on this account has access to that brand, so the app cannot make content for it." };
+  let token = "";
+  try { token = await openSession(who.email); } catch (e) { return { ok: false, error: (e as Error).message }; }
+  let jobId = "";
   try {
-    const resp = await fetch(URL_ + "/functions/v1/render-content-card", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + SERVICE },
-      body: JSON.stringify(payload),
+    const label = new Date(today + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    const camp = await callFn("create-campaign", token, {
+      brand: brandName, name: (source === "blog" ? "Latest from the blog · " : "Claude brief · ") + label,
+      goal: source === "blog" ? "Share the newest blog posts" : brief.slice(0, 200), startDate: today, endDate: end, targetPlatforms: plats, targetContentCount: count,
+      sourceNotes: source === "blog" ? "Posts from the brand’s latest blog posts. (Made by Claude through the Alchemist Content connector.)" : brief + " (Made by Claude through the Alchemist Content connector.)",
     });
-    if (!resp.ok) {
-      const errText = await resp.text().catch(() => "");
-      return { ok: false, error: "Render failed (" + resp.status + "): " + errText.slice(0, 300) };
-    }
-    const result = await resp.json();
-    await logIt(sc.client, sc.keyId, "render_card", "ok", sku + " slide " + slide);
-    return { ok: true, sku, slide, ...result };
-  } catch (e: any) {
-    return { ok: false, error: "Render request failed: " + (e.message || String(e)).slice(0, 200) };
+    const cid = camp?.campaign?.id;
+    if (!cid) throw new Error("The app did not create the campaign.");
+    const job = await callFn("alchemist-generate", token, source === "blog"
+      ? { action: "start", brand: brandName, campaignId: cid, count, quickBlog: true, userRequest: "Make one post from each of our latest blog posts.", feedKind: "brief", today, research: false }
+      : { action: "start", brand: brandName, campaignId: cid, count, userRequest: brief, feedKind: "brief", today });
+    jobId = String(job?.job_id || "");
+    if (!UUIDX.test(jobId)) throw new Error("The app did not start the job.");
+  } catch (e) {
+    await closeSession(token);
+    await logIt(sc.client, sc.keyId, "generate", "failed", brandName + " " + (e as Error).message);
+    return { ok: false, error: (e as Error).message };
   }
+  await logIt(sc.client, sc.keyId, "generate", "started", brandName + " job " + jobId + " as " + who.email.replace(/^(.).*@/, "$1…@"));
+  const t0 = Date.now();
+  let v: any = null;
+  while (Date.now() - t0 < 140000) {
+    await new Promise((r) => setTimeout(r, 5000));
+    v = await jobView(sc, jobId);
+    if (v && v.status !== "running") break;
+  }
+  if (v && v.status !== "running") await closeSession(token);
+  return { ok: !v || v.status !== "failed", ...(v || { job_id: jobId, status: "running", message: "Still running. Call content_generation_status again in a minute." }) };
 }
+
+async function genStatus(sc: Scope, a: any) {
+  const id = String(a.job_id || "");
+  if (!UUIDX.test(id)) return { ok: false, error: "job_id is required." };
+  const v = await jobView(sc, id);
+  if (!v) return { ok: false, error: "That job is not in this account." };
+  return { ok: v.status !== "failed", ...v };
+}
+
 
 async function mcp(req: Request, body: any) {
   const sc = await keyScope(req);
@@ -445,10 +416,9 @@ async function mcp(req: Request, body: any) {
     if (name === "content_get_next_post") out = await agentNext(sc);
     else if (name === "content_report_result") out = await agentResult(sc, a);
     else if (name === "content_flag_for_user") out = await agentResult(sc, { sku: a.sku, outcome: "needs_user", reason: a.reason });
-    else if (name === "content_create_draft") out = await createDraft(sc, a);
-    else if (name === "content_list_brands") out = await contentListBrands(sc);
-    else if (name === "content_audit") out = await contentAudit(sc, a);
-    else if (name === "content_render_card") out = await contentRenderCard(sc, a);
+    else if (name === "content_list_brands") out = await genBrands(sc);
+    else if (name === "content_generate") out = await genStart(sc, a);
+    else if (name === "content_generation_status") out = await genStatus(sc, a);
     else return J({ jsonrpc: "2.0", id, error: { code: -32602, message: "Unknown tool" } });
     return ok({ content: [{ type: "text", text: JSON.stringify(out) }], isError: out?.ok === false });
   }
