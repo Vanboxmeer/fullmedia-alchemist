@@ -1,0 +1,10 @@
+-- Applied live 2026-12-26 via the Supabase connector (migrations signup_tickets_bot_gate,
+-- cc_email_exists_fn, cc_issue_signup_ticket_fix_random). Summary for the repo record:
+--  * public.signup_tickets: one-time tickets (kind human|paid), service role only.
+--  * public.cc_issue_signup_ticket(email, kind, app): service role only; 'paid' tickets for server code
+--    that creates an account after payment (the only way an agent can get a new account).
+--  * public.cc_email_exists(canon): service role only, used by the signup-gate function.
+--  * public.cc_signup_guard(): also blocks phone text-message gateway addresses, and when
+--    cc_engine_config.signup_ticket_mode is 'all' (or 'alchemist') refuses a new email account
+--    without a valid ticket in user_metadata.signup_ticket. Google sign-ups and invites are exempt.
+--  Switch: update cc_engine_config set value='off' where key='signup_ticket_mode';  -- emergency off
