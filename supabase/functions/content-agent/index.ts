@@ -78,6 +78,8 @@ const TOOLS = [
     source: { type: "string", enum: ["blog", "brief"], description: "blog (default): one post from each of the brand's newest blog posts. brief: posts about the topic in 'brief'." },
     brief: { type: "string", description: "For source brief: one or two plain lines on what the post is about, taken from the brand's own site or blog." },
     today: { type: "string", description: "Today's date YYYY-MM-DD in the brand's own time zone (optional)." },
+    format: { type: "string", enum: ["mixed", "single", "carousel"], description: "mixed (default): a varied mix of 1, 2 and 3 image posts with different layouts, as the app's own mix. carousel: 3-image carousels. single: one image." },
+    art_style: { type: "string", description: "Optional art style key from the app (e.g. oil, watercolor, cyberpunk, photoreal). Omit for the brand's own look." },
   }, required: ["brand"], additionalProperties: false } },
   { name: "content_generation_status", description: "Check a content_generate job that was still running.", inputSchema: { type: "object", properties: { job_id: { type: "string" } }, required: ["job_id"], additionalProperties: false } },
 ];
@@ -354,6 +356,9 @@ async function genStart(sc: Scope, a: any) {
   const brief = clean(a.brief, 600);
   if (source === "brief" && brief.length < 8) return { ok: false, error: "For source brief, give a one or two line brief taken from the brand's own site or blog." };
   const today = /^\d{4}-\d{2}-\d{2}$/.test(String(a.today || "")) ? String(a.today) : ymd(new Date());
+  // Same variety the app's own Transmute gives: "mixed" lets the engine alternate 3, 1, 2, 1, 3, 2 images and rotate layouts.
+  const slidesPerPost = a.format === "single" ? 1 : a.format === "carousel" ? 3 : "mixed";
+  const artStyle = /^[a-z0-9_]{2,30}$/.test(String(a.art_style || "")) ? String(a.art_style) : "";
   const end = ymd(new Date(Date.parse(today + "T12:00:00Z") + 14 * 86400000));
   const plats = (Array.isArray(b.default_platforms) && b.default_platforms.length ? b.default_platforms : ["instagram", "facebook", "linkedin", "x"]).map((p: unknown) => String(p)).slice(0, 10);
   const who = await actingUser(sc, brandName);
@@ -371,8 +376,8 @@ async function genStart(sc: Scope, a: any) {
     const cid = camp?.campaign?.id;
     if (!cid) throw new Error("The app did not create the campaign.");
     const job = await callFn("alchemist-generate", token, source === "blog"
-      ? { action: "start", brand: brandName, campaignId: cid, count, quickBlog: true, userRequest: "Make one post from each of our latest blog posts.", feedKind: "brief", today, research: false }
-      : { action: "start", brand: brandName, campaignId: cid, count, userRequest: brief, feedKind: "brief", today });
+      ? { action: "start", brand: brandName, campaignId: cid, count, slidesPerPost, artStyle, quickBlog: true, userRequest: "Make one post from each of our latest blog posts.", feedKind: "brief", today, research: false }
+      : { action: "start", brand: brandName, campaignId: cid, count, slidesPerPost, artStyle, userRequest: brief, feedKind: "brief", today });
     jobId = String(job?.job_id || "");
     if (!UUIDX.test(jobId)) throw new Error("The app did not start the job.");
   } catch (e) {
