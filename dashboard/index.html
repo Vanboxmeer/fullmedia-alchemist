@@ -11,6 +11,7 @@
 <link rel="apple-touch-icon" href="/assets/app-icon-dark-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <script src="/assets/install.js" defer></script>
+<script src="/assets/signup-gate.js"></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Fullmedia Alchemist">
@@ -1438,9 +1439,12 @@ function renderLogin(msg = '', kind = '') {
       // parameter (the body's options.emailRedirectTo is a supabase-js name it
       // ignores). It also tells the themed email hook this is an Alchemist
       // sign-in; signup_app marks new accounts made here.
+      // 2026-12-26 (Brad): bot sign-ups. A brand-new account needs a one-time ticket from signup-gate
+      // (/assets/signup-gate.js); existing accounts get null and sign in as before.
+      const signupTk = await window.signupTicket(email, 'alchemist');
       const res = await fetch(SUPABASE_URL + '/auth/v1/otp?redirect_to=' + encodeURIComponent(location.origin + '/dashboard/'), {
         method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, create_user: true, data: { signup_app: 'alchemist', fma_sid: (function () { try { return sessionStorage.getItem('fma-sid') || ''; } catch (_e) { return ''; } })(), terms_version: TERMS_VERSION, terms_shown_at: new Date().toISOString() }, options: { emailRedirectTo: location.origin + '/dashboard/' } }),
+        body: JSON.stringify({ email, create_user: true, data: { signup_app: 'alchemist', fma_sid: (function () { try { return sessionStorage.getItem('fma-sid') || ''; } catch (_e) { return ''; } })(), terms_version: TERMS_VERSION, terms_shown_at: new Date().toISOString(), ...(signupTk ? { signup_ticket: signupTk } : {}) }, options: { emailRedirectTo: location.origin + '/dashboard/' } }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {

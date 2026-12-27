@@ -83,6 +83,69 @@ async function updateCcbSubscriptionStatus(
   else console.log(`alchemist-stripe-webhook: CCB client ${ccbClientId} subscription status -> ${status}`);
 }
 
+// Pay-first agent sign-up (started by signup-gate action agent_checkout). This is the ONLY place an agent's new
+// account is created, and only once Stripe says the checkout is paid. Idempotent: the row moves pending -> paid once.
+async function finishAgentSignup(
+  supabase: ReturnType<typeof createClient>,
+  stripe: Stripe,
+  session: Stripe.Checkout.Session,
+) {
+  const id = session.metadata?.agent_signup_id;
+  if (!id || session.status !== 'complete' || session.payment_status !== 'paid') {
+    console.log('alchemist-stripe-webhook: agent signup not paid, skipped', session.id);
+    return;
+  }
+  const { data: r } = await supabase.from('agent_signups').select('*').eq('id', id).maybeSingle();
+  const row: any = r;
+  if (!row || row.stripe_session_id !== session.id) { console.error('alchemist-stripe-webhook: agent signup row mismatch', id, session.id); return; }
+  if (row.status !== 'pending') return; // already handled
+  const fail = async (status: string, msg: string) => {
+    console.error('alchemist-stripe-webhook: agent signup', id, status, msg);
+    await supabase.from('agent_signups').update({ status, error: msg.slice(0, 300), paid_at: new Date().toISOString() }).eq('id', id).eq('status', 'pending');
+  };
+  // Someone made an account with this email after checkout started: don't attach a paid plan to an account
+  // nobody here has proved is theirs. A person at Fullmedia Alchemist sorts it out.
+  const { data: exists } = await supabase.rpc('cc_email_exists', { p_canon: row.email_canon });
+  if (exists === true) return fail('needs_review', 'email already has an account');
+
+  const { data: ticket, error: tErr } = await supabase.rpc('cc_issue_signup_ticket', { p_email: row.email, p_kind: 'paid', p_app: 'alchemist' });
+  if (tErr || !ticket) return fail('failed', 'ticket: ' + (tErr?.message || 'none'));
+  const { data: created, error: uErr } = await supabase.auth.admin.createUser({
+    email: row.email, email_confirm: false,
+    user_metadata: { signup_app: 'alchemist', signup_ticket: ticket, agent_signup_id: id },
+  });
+  const userId = created?.user?.id;
+  if (uErr || !userId) return fail('failed', 'user: ' + (uErr?.message || 'none'));
+
+  const { data: client, error: cErr } = await supabase.from('cc_clients')
+    .insert({ name: row.brand_name, contact_email: row.email, notes: 'Paid agent signup' + (row.agent_name ? ' (' + row.agent_name + ')' : '') })
+    .select('id').single();
+  if (cErr || !client) return fail('failed', 'client: ' + (cErr?.message || 'none'));
+
+  let brandName = row.brand_name, brandErr: any = null;
+  for (let i = 1; i <= 5; i++) {
+    const { error } = await supabase.from('cc_brands').insert({ client_id: client.id, name: brandName });
+    brandErr = error;
+    if (!error) break;
+    brandName = row.brand_name + ' ' + (i + 1);
+  }
+  if (brandErr) return fail('failed', 'brand: ' + brandErr.message);
+  const { error: gErr } = await supabase.from('cc_user_brands').insert({ user_id: userId, brand: brandName });
+  if (gErr) return fail('failed', 'grant: ' + gErr.message);
+
+  // The plan itself, on the same path every paid checkout uses.
+  await upsertCcbSubscriptionFromCheckout(supabase, { ...session, metadata: { ...session.metadata, ccb_client_id: client.id } } as Stripe.Checkout.Session);
+  if (session.subscription) {
+    try {
+      await stripe.subscriptions.update(session.subscription as string, {
+        metadata: { type: 'ccb_subscription', ccb_client_id: client.id, ccb_plan_key: row.plan_key, ccb_interval: row.billing_interval, user_id: userId, agent_signup_id: id },
+      });
+    } catch (e) { console.error('alchemist-stripe-webhook: could not tag agent subscription', e); }
+  }
+  await supabase.from('agent_signups').update({ status: 'paid', paid_at: new Date().toISOString(), client_id: client.id, user_id: userId, brand_name: brandName }).eq('id', id).eq('status', 'pending');
+  console.log('alchemist-stripe-webhook: agent signup finished', id, client.id);
+}
+
 Deno.serve(async (req: Request) => {
   // Fail closed and say why. A webhook that silently 200s while doing
   // nothing is worse than one that is visibly not configured -- Stripe's
@@ -119,7 +182,9 @@ Deno.serve(async (req: Request) => {
 
   if (event.type === 'checkout.session.completed') {
     const session = event.data.object as Stripe.Checkout.Session;
-    if (session.metadata?.type === 'ccb_subscription') {
+    if (session.metadata?.type === 'ccb_agent_signup') {
+      await finishAgentSignup(supabase, stripe, session);
+    } else if (session.metadata?.type === 'ccb_subscription') {
       await upsertCcbSubscriptionFromCheckout(supabase, session);
     } else if (session.metadata?.type === 'reach_topup' && session.payment_status === 'paid') {
       // Backup for the confirm call the app makes on return: same row, unique per Checkout session, so it can never double-credit.

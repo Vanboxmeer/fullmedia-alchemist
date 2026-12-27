@@ -1163,8 +1163,11 @@ body.clientmode #alcBtn,body.clientmode #bellBtn{display:none}
         var e = gateEl.querySelector("#rgEmail").value.trim(), m = gateEl.querySelector("#rgMsg");
         if (!e) { m.textContent = "Enter your email first."; return; }
         m.textContent = "Sending\u2026";
-        sb.auth.signInWithOtp({ email: e, options: { emailRedirectTo: back, shouldCreateUser: true } }).then(function (r) {
-          m.textContent = r.error ? (/rate limit/i.test(r.error.message) ? "Too many sign-in emails were sent just now. Wait a while, or use Google or a password instead." : ("Couldn't send: " + r.error.message)) : "Check your inbox for the sign-in link.";
+        // 2026-12-26: a brand-new account needs a one-time ticket (bot protection, /assets/signup-gate.js).
+        window.signupTicket(e, "alchemist").then(function (tk) {
+          return sb.auth.signInWithOtp({ email: e, options: { emailRedirectTo: back, shouldCreateUser: true, data: tk ? { signup_app: "alchemist", signup_ticket: tk } : { signup_app: "alchemist" } } });
+        }, function (err) { return { error: { message: err.message, gate: true } }; }).then(function (r) {
+          m.textContent = r.error ? (r.error.gate ? r.error.message : /rate limit/i.test(r.error.message) ? "Too many sign-in emails were sent just now. Wait a while, or use Google or a password instead." : ("Couldn't send: " + r.error.message)) : "Check your inbox for the sign-in link.";
         });
       };
       gateEl.querySelector("#rgLink").addEventListener("click", sendLink);
@@ -7979,7 +7982,7 @@ function insertHoldNote(d,key,force){
 
 boot();
 </script>
-<script src="/assets/fma-security.js" defer></script><script src="/assets/tour.js" defer></script>
+<script src="/assets/signup-gate.js"></script><script src="/assets/fma-security.js" defer></script><script src="/assets/tour.js" defer></script>
 <script>
 /* Guided tour for Reach (2026-11-03): starts once for a brand with no rows yet; replay from the account menu ("Take the tour"). */
 (function () {
