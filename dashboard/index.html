@@ -210,6 +210,11 @@ p{margin:0}
 @media (max-width:560px){.scanbar.onb-two .input{flex:0 0 auto;border:1px solid var(--line);border-radius:10px;background:var(--bg,transparent)}.scanbar.onb-two .input+.input{border-left:1px solid var(--line)}}
 @media (max-width:560px){.scanbar{flex-direction:column}.scanbar .btn{width:100%}}
 .onb-alt{margin-top:16px;font-size:14px}
+.onb-path{list-style:none;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:14px auto 0;padding:0;font-size:13.5px;color:var(--muted)}
+.onb-path li{display:flex;align-items:center;gap:7px;padding:5px 11px 5px 6px;border:1px solid var(--line);border-radius:99px}
+.onb-path li b{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11.5px;background:var(--surface-2)}
+.onb-path li.on{color:var(--ink);border-color:color-mix(in srgb,var(--gold) 55%,var(--line))}
+.onb-path li.on b{background:var(--gold);color:#241a06}
 .brand-nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 16px}
 .brand-nav .bn{border:1px solid var(--line);background:var(--surface);color:var(--ink-2);border-radius:99px;padding:8px 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .brand-nav .bn.on{background:var(--ink);color:var(--ground);border-color:var(--ink)}
@@ -1403,7 +1408,7 @@ async function termsGate() {
     s.el.querySelector('#tgOk').onclick = async () => {
       if (!s.el.querySelector('#tgAgree').checked) return s.msg('Tick the box to agree.', 'err');
       const b = s.el.querySelector('#tgOk'); b.disabled = true;
-      try { await termsRpc('cc_terms_accept', { p_version: TERMS_VERSION, p_user_agent: navigator.userAgent }); agreed = true; s.close(); resolve(true); }
+      try { await termsRpc('cc_terms_accept', { p_version: TERMS_VERSION, p_user_agent: navigator.userAgent }); agreed = true; funnelMark('terms_ok'); s.close(); resolve(true); }
       catch (_e) { b.disabled = false; s.msg('That didn’t save. Please try again.', 'err'); }
     };
   });
@@ -1687,8 +1692,9 @@ function renderOnboarding(mode = 'first') {
   main.innerHTML = `
     <div class="view onb">
       <div style="width:84px;height:84px;margin:0 auto">${orbSvg()}</div>
+      ${mode === 'first' ? `<ol class="onb-path" aria-label="Your first three steps"><li class="on"><b>1</b>Add your brand</li><li><b>2</b>Make your first posts</li><li><b>3</b>Approve and post</li></ol>` : ''}
       <h1>Add your <em>brand</em>.</h1>
-      <p class="lede">A website and a name, that’s all. I read the site, learn what you do and how you sound, pick up your colours and logo, and get your brand ready to post.</p>
+      <p class="lede">A website and a name, that’s all. I read the site, learn what you do and how you sound, pick up your colours and logo, and get your brand ready to post.${mode === 'first' ? ' Your first posts are a click away after this, and the Free plan covers them.' : ''}</p>
       <form class="scanbar onb-two" id="scanForm">
         <input class="input" id="scanUrl" type="text" inputmode="url" autocomplete="url" placeholder="Website, e.g. yourbrand.com" aria-label="Your website">
         <input class="input" id="scanName" type="text" maxlength="80" autocomplete="off" placeholder="Brand name" aria-label="Brand name">
@@ -1700,6 +1706,7 @@ function renderOnboarding(mode = 'first') {
       <div id="scanMsg" style="margin-top:16px"></div>
     </div>`;
   $('#scanUrl').focus();
+  if (mode === 'first') funnelMark('brand_screen');
   { // the name follows the website until the person types their own
     let touched = false; const nm = $('#scanName');
     nm.addEventListener('input', () => { touched = true; });
@@ -1718,6 +1725,7 @@ function renderOnboarding(mode = 'first') {
     const name = $('#scanName').value.trim();
     if (rawUrl && !url) { showOnbErr('That doesn’t look like a web address. Try something like yourbrand.com.'); return; }
     if (!url && !name) { showOnbErr('Add your website, or at least a name for the brand.'); return; }
+    if (mode === 'first') funnelMark('brand_start');
     oneClickBrand(mode, url, name);
   };
 }
@@ -1804,7 +1812,9 @@ async function createBrandRecord(name, extra, clientId) {
   let tries = 0, confirmSimilar = false;
   for (;;) {
     try {
-      return await api('self-serve-brand-setup', { body: Object.assign({ brandName: name, clientId }, extra, confirmSimilar ? { confirmSimilar: true } : {}) });
+      const made = await api('self-serve-brand-setup', { body: Object.assign({ brandName: name, clientId }, extra, confirmSimilar ? { confirmSimilar: true } : {}) });
+      funnelMark('brand_made');
+      return made;
     } catch (e) {
       if (e.status === 409 && e.body && e.body.error_code === 'similar_brand') {
         const ok = await askSimilar(e.body.error || e.message, !!e.body.same_account);

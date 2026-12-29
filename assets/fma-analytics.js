@@ -53,6 +53,6 @@
     var a = e.target && e.target.closest ? e.target.closest("a,button") : null;
     if (!a) return;
     var href = a.getAttribute && a.getAttribute("href") || "";
-    if (a.hasAttribute("data-cta") || /^\/?(dashboard|login|app)(\/|\?|#|$)/.test(href.replace(/^https?:\/\/[^/]+/, ""))) ev("signup_click");
+    if (a.hasAttribute("data-cta") || /^\/?(dashboard|login|app|reach)(\/|\?|#|$)/.test(href.replace(/^https?:\/\/[^/]+/, ""))) ev("signup_click");
   }, true);
 })();

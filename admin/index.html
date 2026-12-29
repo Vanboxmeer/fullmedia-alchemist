@@ -172,7 +172,7 @@ h2.sec{font:600 18px/1.2 var(--display);letter-spacing:0;text-transform:none;col
     }).join("");
   }
 
-  var STAGE = { signed_up: "Signed up only", added_brand: "Added a brand", made_content: "Made content", paying: "Paying" };
+  var STAGE = { never_opened: "Never got past sign-in", signed_up: "Signed up only", added_brand: "Added a brand", made_content: "Made content", paying: "Paying" };
   /* ---------- tabs ---------- */
   var TABS = [["overview", "Overview"], ["traffic", "Traffic & app stats"], ["users", "Users & comps"], ["revenue", "Revenue & plans"], ["product", "Content & Reach"], ["support", "Support"]];
   var tab = "overview", J = null;
@@ -194,7 +194,7 @@ h2.sec{font:600 18px/1.2 var(--display);letter-spacing:0;text-transform:none;col
     var out = [], s = j.site, f = s.funnel, ch = s.channels || [], pl = s.visits_people != null, ppl = pl ? s.visits_people : s.visits;
     if (pl && s.visits_unconfirmed + s.visits_bots > s.visits_people * 2 && s.visits_people + s.visits_unconfirmed + s.visits_bots >= 25) out.push("Most visits (" + n(s.visits_unconfirmed + s.visits_bots) + " of " + n(s.visits_all) + ") are bots or single-page visits with no scroll or click, so they are not counted as real visitors. That is why the real numbers are lower than the old total.");
     if (ppl < 25) out.push("Only " + n(ppl) + " real visitors so far. Give the counter a couple of weeks before reading much into the percentages.");
-    var steps = [["visit", f.visits], ["pricing view", f.pricing], ["demo try", f.tried], ["sign-up click", f.signup_click], ["sign-up", f.signup]];
+    var steps = [["visit", f.visits], ["pricing view", f.pricing], ["sign-up click", f.signup_click], ["sign-up", f.signup]];   // the homepage demo was removed on Dec 29, 2026
     var worst = null;
     for (var i = 1; i < steps.length; i++) { if (steps[i - 1][1] >= 10) { var r = steps[i][1] / steps[i - 1][1]; if (!worst || r < worst.r) worst = { r: r, a: steps[i - 1][0], b: steps[i][0] }; } }
     if (worst && ppl >= 25) out.push("Biggest drop-off: " + worst.a + " → " + worst.b + " (only " + Math.round(worst.r * 100) + "% continue). Fix that step first.");
@@ -203,8 +203,11 @@ h2.sec{font:600 18px/1.2 var(--display);letter-spacing:0;text-transform:none;col
     if (good && good.signups) out.push("Best converting source: " + good.channel + " (" + pct(good.signups, good[key]) + " of " + n(good[key]) + " visitors sign up).");
     var b = s.blog; if (b && b.landed >= 10) out.push("Blog: " + n(b.landed) + " visits started on a blog post and " + n(b.landed_signup_clicks) + " clicked sign up. " + (b.landed_signup_clicks ? "" : "Add a clearer next step at the end of each post."));
     var a = j.activation;
-    if (a.signed_up >= 5) {
-      if (a.brand / a.signed_up < 0.6) out.push("Only " + pct(a.brand, a.signed_up) + " of new accounts add a brand. Onboarding is losing people before they see value.");
+    if (a.never_opened) out.push(n(a.never_opened) + " of " + n(a.signed_up) + " new accounts never got past the sign-in link. Their links were opened by company mail scanners seconds after sign-up, from cloud servers, so they are almost certainly bots using real people's addresses. Don't email them.");
+    var opened = a.opened != null ? a.opened : a.signed_up;
+    if (a.opened != null && opened < 5 && opened) out.push(n(opened) + " new account(s) got into the app. Too few to judge onboarding yet.");
+    if (opened >= 5) {
+      if (a.brand / opened < 0.6) out.push("Only " + pct(a.brand, opened) + " of new accounts that got into the app add a brand. Onboarding is losing people before they see value.");
       else if (a.brand && a.generated / a.brand < 0.6) out.push("Of accounts that add a brand, only " + pct(a.generated, a.brand) + " generate any content. The first-post step needs to be easier.");
     }
     var cv = j.conversion; if (cv && cv.ext_accounts && !cv.paying) out.push(n(cv.ext_accounts) + " customer accounts and none paying yet. " + n(cv.activated) + " have made content: those are the ones to talk to.");
@@ -256,7 +259,7 @@ h2.sec{font:600 18px/1.2 var(--display);letter-spacing:0;text-transform:none;col
         kpi("Page views (people)", n(s.pageviews_people), n(s.pageviews_all) + " counting everything") + kpi("Bounce (people)", pct(s.bounce_people, s.visits_people), "left after 1 page") + kpi("Sign-ups", n(f.signup), pct(f.signup, s.visits_people) + " of real visitors") + "</div>";
       h += '<p class="note" style="margin:-4px 0 14px">How we tell people from bots: a visit counts as a <b>real visitor</b> when the browser scrolls, clicks, touches or types, or the visit looks at 2+ pages, or reaches pricing or sign-up. Known bots and link-preview fetchers are filtered by browser name. A visit that loads one page and then does nothing is <b>unconfirmed</b>: usually a bot, a preview or a bounce, and not counted as a person. ' + (s.engaged_since ? "The interaction check started " + esc(new Date(s.engaged_since).toLocaleDateString()) + "; earlier visits can only be confirmed by 2+ pages or a pricing, demo or sign-up action." : "The interaction check has not recorded anything yet; it starts as soon as the new counter script loads on the site.") + "</p>";
       h += '<div class="grid two"><section class="card"><h2>Visits per day</h2>' + stacked((s.daily || []).map(function (d) { return { l: short(d.d), a: d.people, b: d.unconfirmed, c: d.bots }; })) + "</section>" +
-        '<section class="card"><h2>Visitor journey (real visitors)</h2>' + funnel([{ l: "Visited", v: f.visits }, { l: "Saw pricing", v: f.pricing }, { l: "Tried the demo", v: f.tried }, { l: "Clicked sign up", v: f.signup_click }, { l: "Signed up", v: f.signup }]) +
+        '<section class="card"><h2>Visitor journey (real visitors)</h2>' + funnel([{ l: "Visited", v: f.visits }, { l: "Saw pricing", v: f.pricing }, { l: "Clicked sign up", v: f.signup_click }, { l: "Signed up", v: f.signup }]) +
         '<p class="note">Counted per visit. A visit can skip steps, so a later step can be larger than an earlier one.</p></section></div>';
       h += '<div class="grid two"><section class="card"><h2>Homepage, blog and other pages</h2>' + table(["Where they started", "People", "Unconfirmed", "Views", "Sign-up clicks", "Sign-ups"], (s.groups || []).map(function (x) { return [esc(x.group), n(x.people), n(x.unconfirmed), n(x.views), n(x.signup_clicks), n(x.signups)]; })) +
         '<p class="note">Grouped by the first page of each visit. Views count every page seen in those visits.</p></section>' +
@@ -265,7 +268,7 @@ h2.sec{font:600 18px/1.2 var(--display);letter-spacing:0;text-transform:none;col
     } else {
       h += '<div class="grid kpis">' + kpi("Visits", n(s.visits), n(s.pageviews) + " page views") + kpi("Bounce", pct(s.bounce, s.visits), "left after 1 page") + "</div>" + waiting();
       h += '<div class="grid two"><section class="card"><h2>Visits per day</h2>' + bars((s.daily || []).map(function (d) { return { l: short(d.d), v: d.visits }; }), "var(--gold)") + "</section>" +
-        '<section class="card"><h2>Visitor journey</h2>' + funnel([{ l: "Visited", v: f.visits }, { l: "Saw pricing", v: f.pricing }, { l: "Tried the demo", v: f.tried }, { l: "Clicked sign up", v: f.signup_click }, { l: "Signed up", v: f.signup }]) + "</section></div>";
+        '<section class="card"><h2>Visitor journey</h2>' + funnel([{ l: "Visited", v: f.visits }, { l: "Saw pricing", v: f.pricing }, { l: "Clicked sign up", v: f.signup_click }, { l: "Signed up", v: f.signup }]) + "</section></div>";
     }
     h += '<section class="card" style="margin-bottom:14px"><h2>Traffic sources</h2>' + table(pl ? ["Source", "People", "Unconfirmed", "Saw pricing", "Sign-ups", "Rate"] : ["Source", "Visits", "Saw pricing", "Tried demo", "Sign-ups", "Rate"],
       (s.channels || []).map(function (x) { return pl ? [esc(x.channel), n(x.people), n(x.unconfirmed), n(x.pricing), n(x.signups), pct(x.signups, x.people)] : [esc(x.channel), n(x.visits), n(x.pricing), n(x.tried), n(x.signups), pct(x.signups, x.visits)]; })) +

@@ -188,3 +188,14 @@ footer a{color:var(--paper-2)}
 .stat b{display:block;font:600 26px/1.1 var(--display);color:var(--gold-2)}
 .stat span{font-size:13.5px;color:var(--muted)}
 .bandcta{margin-top:44px}
+/* 2026-12-29 next-step bar on posts (journal.js) */
+.readbar{position:fixed;left:50%;bottom:16px;transform:translate(-50%,140%);z-index:60;display:flex;align-items:center;gap:14px;width:min(760px,calc(100% - 24px));padding:12px 14px 12px 16px;border-radius:16px;border:1px solid color-mix(in srgb,var(--gold) 45%,var(--line));background:var(--ground-2);box-shadow:0 18px 50px -18px rgba(0,0,0,.7);transition:transform .3s ease,opacity .3s ease;opacity:0}
+.readbar.on{transform:translate(-50%,0);opacity:1}
+.readbar img{flex:none}
+.readbar p{margin:0;flex:1;min-width:0;font-size:14.5px;line-height:1.35}
+.readbar p b{display:block;color:var(--paper,#ece6d6)}
+.readbar p span{color:var(--paper-2,#cfc8b6);font-size:13.5px}
+.readbar .btn{flex:none;white-space:nowrap}
+.readbar .rb-x{flex:none;background:none;border:0;color:var(--paper-2,#cfc8b6);font-size:22px;line-height:1;cursor:pointer;padding:4px 6px}
+@media(max-width:560px){.readbar{gap:10px;padding:10px 10px 10px 12px}.readbar img{display:none}.readbar p span{display:none}}
+@media (prefers-reduced-motion:reduce){.readbar{transition:none}}

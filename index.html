@@ -406,7 +406,7 @@ html[data-v="a"] body,html:not([data-v]) body{background:#0f130c}
 .vb .hero{padding:44px 0 48px}}
 .vb .proof{background:var(--ground-2);border:1px solid var(--line);border-radius:16px;padding:18px}
 .vb .proof .t{display:block;font:600 11.5px/1 var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:14px}
-.vb .fan{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.vb .fan{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;max-width:460px;justify-self:center}
 .vb .fan img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
 @media(max-width:560px){.vb .proof{padding:12px}
 .vb .fan{gap:8px}}
@@ -540,6 +540,7 @@ html[data-v="a"] body,html:not([data-v]) body{background:#0f130c}
 </style>
 <style>
 /* ── Try it on your site (2026-10-10) — shared by both homepage designs ── */
+html body .trysec .ss-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;max-width:460px;justify-self:center}html body .trysec .ss-grid img{width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;border-radius:12px;border:1px solid #39432f;display:block}html body .trysec .ss-row{display:flex;gap:18px;align-items:center;margin-top:22px;flex-wrap:wrap}html body .trysec a.ss-go{text-decoration:none;display:inline-flex}html body .trysec a.ss-link{color:#ffcf7a;text-decoration:underline;text-underline-offset:3px;font-size:15px}@media(max-width:860px){html body .trysec .ss-grid{grid-template-columns:repeat(2,1fr)}}
 html body .trysec{position:relative;padding:72px 20px;background:radial-gradient(circle at 80% 30%,rgba(232,163,61,.12),transparent 55%),#121810;border-top:1px solid #2a3126;border-bottom:1px solid #2a3126;color:#ece6d6;font-family:"IBM Plex Sans",-apple-system,system-ui,sans-serif}
 html body .trysec .ts-wrap{max-width:1120px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
 html body .trysec .ts-eyebrow{display:block;font:600 11px/1 inherit;letter-spacing:.18em;text-transform:uppercase;color:#9aa394;margin-bottom:14px}
@@ -634,7 +635,7 @@ html body .trysec .ts-next button{background:none;border:0;color:#cfc8b6;text-de
       <p class="lede">The Alchemist reads your site, learns your colours, typefaces, logo, character and voice, then writes and designs every post: caption, hashtags and image. You review and approve every post before it goes out.</p>
       <div class="cta-row">
         <a class="btn btn-gold btn-lg" href="/dashboard/" data-cta="hero-start">Start free</a>
-        <a class="textlink" href="#try" data-cta="hero-try">Paste your site, get a free sample post</a>
+        <a class="textlink" href="#try" data-cta="hero-see">See real posts from the app</a>
       </div>
       <p class="micro">Free plan: 1 brand, 30 credits a month. No card needed.</p>
       <p class="micro" style="margin-top:8px">Also: <a href="/reach-features/" data-cta="hero-reach" style="color:var(--gold-2,var(--gold));text-decoration:underline;text-underline-offset:3px"><b>Alchemist Reach</b></a> finds the sites, creators and communities that could feature you, and writes the pitch.</p>
@@ -657,24 +658,16 @@ html body .trysec .ts-next button{background:none;border:0;color:#cfc8b6;text-de
   </div>
 </div>
 
-<section class="trysec" id="try" aria-labelledby="try-h">
+<section class="trysec showsec" id="try" aria-labelledby="try-h">
   <div class="ts-wrap">
     <div class="ts-copy">
-      <span class="ts-eyebrow">Try it on your site</span>
-      <h2 id="try-h">Paste your website. Get a post <em>in about 20 seconds.</em></h2>
-      <p>The Alchemist reads that one page and drafts a post from it: headline, caption and hashtags, in your voice, using only what the page says. No sign-up.</p>
-      <form class="ts-form" novalidate>
-        <label class="ts-sr" for="ts-url">Your website</label>
-        <input id="ts-url" name="url" type="text" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="yourbrand.com" maxlength="300">
-        <input class="ts-hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <button class="ts-btn" type="submit">Transmute it</button>
-        <label class="ts-agree"><input type="checkbox" name="agree" value="yes"><span>I own this brand or have permission to use its name, logo and website content, and I agree to the <a href="/terms/">Terms</a> and <a href="/privacy/">Privacy Policy</a>.</span></label>
-      </form>
-      <p class="ts-fine">Free, 3 previews a day. Shown at the 4:5 feed size the app makes. The full app adds your mascot, photos and QR code.</p>
+      <span class="ts-eyebrow">Made in the full app</span>
+      <h2 id="try-h">Real posts, made by the app <em>for real brands.</em></h2>
+      <p>Every one of these was written and designed by the Alchemist from a brand's own website, with its colours, typefaces, logo and character. Start free and your first posts are ready in a few minutes.</p>
+      <div class="ss-row"><a class="ts-btn ss-go" href="/dashboard/" data-cta="show-start">Start free</a><a class="ss-link" href="/pricing/" data-cta="show-pricing">See plans</a></div>
+      <p class="ts-fine">Free plan: 1 brand, 30 credits a month. No card needed.</p>
     </div>
-    <div class="ts-out" aria-live="polite">
-      <div class="ts-idle ts-frame"><img src="/assets/logo-mark.svg" alt="" width="96" height="96"><span>Your 4:5 post appears here</span></div>
-    </div>
+    <div class="ss-grid"><img src="/assets/showcase/CCB00454.jpg" alt="A finished post made in the app for a ski resort's opening day" loading="lazy" width="720" height="900"><img src="/assets/showcase/CCB00461.jpg" alt="A finished post made in the app for an AI guide for crypto newcomers" loading="lazy" width="720" height="900"><img src="/assets/showcase/CCB00484.jpg" alt="A finished post made in the app for a live music community" loading="lazy" width="720" height="900"><img src="/assets/showcase/CCB00494.jpg" alt="A finished post made in the app for a media agency's case studies" loading="lazy" width="720" height="900"></div>
   </div>
 </section>
 
@@ -863,7 +856,7 @@ html body .trysec .ts-next button{background:none;border:0;color:#cfc8b6;text-de
       <p class="lede">The Alchemist reads your site, learns your brand, then writes and designs every post: caption, hashtags and image. You review and approve every post before it goes out.</p>
       <div class="cta-row">
         <a class="btn btn-gold btn-lg" data-cta="b3" href="/dashboard/">Start free</a>
-        <a class="textlink" href="#try-b" data-cta="hero-try">Paste your site, get a free sample post</a>
+        <a class="textlink" href="#try-b" data-cta="hero-see">See real posts from the app</a>
       </div>
       <p class="micro">Free plan: 1 brand, 30 credits a month. No card needed.</p>
       <p class="micro" style="margin-top:8px">Also: <a href="/reach-features/" data-cta="hero-reach" style="color:var(--gold-2,var(--gold));text-decoration:underline;text-underline-offset:3px"><b>Alchemist Reach</b></a> finds the sites, creators and communities that could feature you, and writes the pitch.</p>
@@ -880,24 +873,16 @@ html body .trysec .ts-next button{background:none;border:0;color:#cfc8b6;text-de
   </div>
 </section>
 
-<section class="trysec" id="try-b" aria-labelledby="try-h-b">
+<section class="trysec showsec" id="try-b" aria-labelledby="try-h-b">
   <div class="ts-wrap">
     <div class="ts-copy">
-      <span class="ts-eyebrow">Try it on your site</span>
-      <h2 id="try-h-b">Paste your website. Get a post <em>in about 20 seconds.</em></h2>
-      <p>The Alchemist reads that one page and drafts a post from it: headline, caption and hashtags, in your voice, using only what the page says. No sign-up.</p>
-      <form class="ts-form" novalidate>
-        <label class="ts-sr" for="ts-url-b">Your website</label>
-        <input id="ts-url-b" name="url" type="text" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="yourbrand.com" maxlength="300">
-        <input class="ts-hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <button class="ts-btn" type="submit">Transmute it</button>
-        <label class="ts-agree"><input type="checkbox" name="agree" value="yes"><span>I own this brand or have permission to use its name, logo and website content, and I agree to the <a href="/terms/">Terms</a> and <a href="/privacy/">Privacy Policy</a>.</span></label>
-      </form>
-      <p class="ts-fine">Free, 3 previews a day. Shown at the 4:5 feed size the app makes. The full app adds your mascot, photos and QR code.</p>
+      <span class="ts-eyebrow">Made in the full app</span>
+      <h2 id="try-h-b">Real posts, made by the app <em>for real brands.</em></h2>
+      <p>Every one of these was written and designed by the Alchemist from a brand's own website, with its colours, typefaces, logo and character. Start free and your first posts are ready in a few minutes.</p>
+      <div class="ss-row"><a class="ts-btn ss-go" href="/dashboard/" data-cta="show-start">Start free</a><a class="ss-link" href="/pricing/" data-cta="show-pricing">See plans</a></div>
+      <p class="ts-fine">Free plan: 1 brand, 30 credits a month. No card needed.</p>
     </div>
-    <div class="ts-out" aria-live="polite">
-      <div class="ts-idle ts-frame"><img src="/assets/logo-mark.svg" alt="" width="96" height="96"><span>Your 4:5 post appears here</span></div>
-    </div>
+    <div class="ss-grid"><img src="/assets/showcase/CCB00454.jpg" alt="A finished post made in the app for a ski resort's opening day" loading="lazy" width="720" height="900"><img src="/assets/showcase/CCB00461.jpg" alt="A finished post made in the app for an AI guide for crypto newcomers" loading="lazy" width="720" height="900"><img src="/assets/showcase/CCB00484.jpg" alt="A finished post made in the app for a live music community" loading="lazy" width="720" height="900"><img src="/assets/showcase/CCB00494.jpg" alt="A finished post made in the app for a media agency's case studies" loading="lazy" width="720" height="900"></div>
   </div>
 </section>
 
@@ -1358,124 +1343,6 @@ html body .trysec .ts-next button{background:none;border:0;color:#cfc8b6;text-de
 })();
 
 </script>
-<script>
-/* ── Try it on your site (2026-10-10): one free draft post from a pasted page ── */
-(function () {
-  var FN = 'https://tpqvvrdglnsdljdpzwfl.supabase.co/functions/v1/site-preview';
-  var KEY = 'sb_publishable_TcW5WxZhUPuo2MhKWaBUKQ_EjkNzSJb';
-  var TERMS = '2026-10-10';
-  var STAGES = ['Reading your page…', 'Finding your voice…', 'Choosing the angle…', 'Writing your post…'];
-  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-  function lum(hex) { var h = hex.replace('#', ''); if (h.length === 3) h = h.replace(/./g, '$&$&'); var n = parseInt(h, 16); var r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) / 255; }
-  function track(ev) { try { if (window.fmaTrack) window.fmaTrack(ev); } catch (e) {} }
-  function unamp(u) { return String(u || '').replace(/&amp;/g, '&'); }
-  function fontLink(name) {
-    if (!/^[A-Za-z0-9 ]{2,40}$/.test(name || '')) return false;
-    var id = 'tsf-' + name.replace(/ /g, '-');
-    if (!document.getElementById(id)) { var l = document.createElement('link'); l.id = id; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(name).replace(/%20/g, '+') + ':wght@600;700&display=swap'; document.head.appendChild(l); }
-    return true;
-  }
-  function logoImg(src) { var i = new Image(); i.alt = ''; i.referrerPolicy = 'no-referrer'; i.decoding = 'async'; i.src = src; return i; }
-  // The post is drawn at the app's real feed size: 4:5 (1080 x 1350).
-  function render(out, d, form) {
-    out.innerHTML = '';
-    var c0 = (d.colors || []).filter(function (c) { return /^#[0-9a-f]{3,6}$/i.test(c); });
-    var bg = c0[0] || '#2e9c74', ac = c0[1] || c0[0] || '#e8a33d';
-    var fg = lum(bg) > 0.6 ? '#16130b' : '#ffffff';
-    var pb = fg, pf = bg;
-    if (c0[1] && Math.abs(lum(c0[1]) - lum(bg)) > 0.3) { pb = c0[1]; pf = lum(c0[1]) > 0.6 ? '#16130b' : '#ffffff'; }
-    var hl = d.headline || d.brand || '';
-    var logo = /^https:\/\//.test(unamp(d.logo)) ? unamp(d.logo) : '';
-    var photo = /^https:\/\//.test(unamp(d.photo)) ? unamp(d.photo) : '';
-    var hf = fontLink(d.font) ? "'" + d.font + "',\"IBM Plex Sans\",system-ui,sans-serif" : '"IBM Plex Sans",-apple-system,system-ui,sans-serif';
 
-    var post = el('div', 'ts-post');
-    var ph = el('div', 'ts-ph');
-    var av = el('span', 'ts-av');
-    if (logo) { var ai = logoImg(logo); ai.onerror = function () { ai.remove(); av.textContent = (d.brand || '?').charAt(0).toUpperCase(); }; av.appendChild(ai); } else av.textContent = (d.brand || '?').charAt(0).toUpperCase();
-    ph.appendChild(av);
-    var nm = el('span'); nm.appendChild(el('b', '', d.brand || d.source)); nm.appendChild(el('small', '', d.source || '')); ph.appendChild(nm);
-    ph.appendChild(el('span', 'ts-size', '4:5 · 1080×1350'));
-    post.appendChild(ph);
-
-    // 2026-10-11: the sample is drawn by the app's own card engine (logo,
-    // photo or mascot, the brand's colours). The drawn-in-the-browser card
-    // below is only the fallback when that picture didn't come back.
-    var real = /^data:image\/png;base64,/.test(d.card || '') ? d.card : '';
-    if (real) {
-      var fig = el('div', 'ts-real'); var ri = new Image(); ri.alt = 'Sample post for ' + (d.brand || d.source || 'your brand') + ': ' + hl; ri.decoding = 'async'; ri.width = 720; ri.height = 900; ri.src = real; fig.appendChild(ri);
-      post.appendChild(fig);
-    }
-    var card = el('div', 'ts-card');
-    card.style.setProperty('--bg', bg); card.style.setProperty('--fg', fg); card.style.setProperty('--ac', ac);
-    card.style.setProperty('--pb', pb); card.style.setProperty('--pf', pf); card.style.setProperty('--hf', hf);
-    var panel = el('div', 'ts-panel');
-    var mark = el('div', 'ts-mark');
-    if (logo) { var mi = el('i'); var ml = logoImg(logo); ml.onerror = function () { mi.remove(); }; mi.appendChild(ml); mark.appendChild(mi); }
-    mark.appendChild(el('span', '', d.brand || d.source));
-    var h = el('p', 'ts-hl', hl);
-    var pill = d.cta ? el('span', 'ts-pill', d.cta) : null;
-    function sizes(np) { var n = hl.length; card.style.setProperty('--hs', np ? (n < 26 ? '11.6cqw' : n < 44 ? '9.6cqw' : '8cqw') : (n < 26 ? '8.8cqw' : n < 44 ? '7.4cqw' : '6.3cqw')); }
-    function noPhoto() { card.classList.add('np'); var p = card.querySelector('.ts-photo'); if (p) p.remove(); if (!mark.parentNode) panel.insertBefore(mark, panel.firstChild); sizes(true); }
-    if (photo) {
-      var pw = el('div', 'ts-photo'); var pi = new Image(); pi.alt = ''; pi.referrerPolicy = 'no-referrer'; pi.decoding = 'async';
-      pi.onerror = noPhoto; pi.onload = function () { if (pi.naturalWidth < 200) noPhoto(); };
-      pi.src = photo; pw.appendChild(pi);
-      if (logo) { var ch = el('span', 'ts-chip'); var cl = logoImg(logo); cl.onerror = function () { ch.remove(); }; ch.appendChild(cl); pw.appendChild(ch); }
-      card.appendChild(pw); sizes(false);
-    }
-    panel.appendChild(h); if (pill) panel.appendChild(pill);
-    card.appendChild(panel);
-    card.appendChild(el('span', 'ts-foot', d.source || ''));
-    if (!photo) noPhoto();
-    if (!real) post.appendChild(card);
-
-    var body = el('div', 'ts-body');
-    var cap = el('p', 'ts-cap'); cap.appendChild(el('b', '', d.brand || d.source)); cap.appendChild(document.createTextNode(d.caption || '')); body.appendChild(cap);
-    var tags = el('div', 'ts-tags'); (d.hashtags || []).forEach(function (t) { tags.appendChild(el('span', '', t)); }); body.appendChild(tags);
-    if (c0.length) { var sw = el('div', 'ts-sw', 'Colours on your page '); c0.forEach(function (c) { var i = el('i'); i.style.background = c; sw.appendChild(i); }); body.appendChild(sw); }
-    post.appendChild(body);
-    var next = el('div', 'ts-next');
-    next.appendChild(el('p', '', 'A free sample from one page. Start free and the Alchemist learns your whole brand, adds your mascot, photos and QR code, and keeps the posts coming.'));
-    var row = el('div', 'ts-row');
-    var go = el('a', 'ts-go', 'Save it and start free'); go.href = '/dashboard/'; go.setAttribute('data-cta', 'try-start'); row.appendChild(go);
-    var cp = el('button', '', 'Copy caption'); cp.type = 'button';
-    cp.onclick = function () { var t = (d.caption || '') + ((d.hashtags || []).length ? '\n\n' + d.hashtags.join(' ') : ''); try { navigator.clipboard.writeText(t).then(function () { cp.textContent = 'Copied'; setTimeout(function () { cp.textContent = 'Copy caption'; }, 2000); }, function () { cp.textContent = 'Select and copy it above'; }); } catch (e) { cp.textContent = 'Select and copy it above'; } };
-    row.appendChild(cp);
-    if (real) { var dl = el('a', '', 'Download the picture'); dl.href = real; dl.download = 'sample-post.png'; dl.setAttribute('role', 'button'); row.appendChild(dl); }
-    var again = el('button', '', 'Try another page'); again.type = 'button'; again.onclick = function () { var i = form.querySelector('input[name=url]'); i.value = ''; i.focus(); }; row.appendChild(again);
-    next.appendChild(row); post.appendChild(next);
-    out.appendChild(post);
-  }
-  Array.prototype.forEach.call(document.querySelectorAll('.trysec'), function (sec) {
-    var form = sec.querySelector('.ts-form'), out = sec.querySelector('.ts-out'), btn = sec.querySelector('.ts-btn');
-    var err = el('p', 'ts-err'); err.hidden = true; err.setAttribute('role', 'alert'); form.parentNode.insertBefore(err, form.nextSibling);
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var url = form.querySelector('input[name=url]').value.trim(); var hp = form.querySelector('input[name=website]').value;
-      err.hidden = true;
-      if (!url || !/\./.test(url)) { err.textContent = 'Paste your website address, like yourbrand.com'; err.hidden = false; return; }
-      var agree = form.querySelector('input[name=agree]'), agl = agree.closest('.ts-agree');
-      if (!agree.checked) { agl.classList.add('ts-need'); err.textContent = 'Please tick the box to confirm you can use this brand.'; err.hidden = false; agree.focus(); return; }
-      agl.classList.remove('ts-need');
-      btn.disabled = true; btn.textContent = 'Transmuting…'; track('try');
-      out.innerHTML = '<div class="ts-busy ts-frame"><img src="/assets/logo-mark.svg" alt=""><b></b><span>About 20 seconds</span></div>';
-      var stageEl = out.querySelector('b'), si = 0; stageEl.textContent = STAGES[0];
-      var t = setInterval(function () { si = Math.min(si + 1, STAGES.length - 1); stageEl.textContent = STAGES[si]; }, 4500);
-      var done = function () { clearInterval(t); btn.disabled = false; btn.textContent = 'Transmute it'; };
-      fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY }, body: JSON.stringify({ url: url, website: hp, agree: true, terms: TERMS }) })
-        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
-        .then(function (res) {
-          done();
-          if (res.ok && res.j && res.j.ok) { render(out, res.j, form); track('try_ok'); return; }
-          out.innerHTML = '<div class="ts-idle ts-frame"><img src="/assets/logo-mark.svg" alt="" width="96" height="96"><span>Your 4:5 post appears here</span></div>';
-          err.textContent = (res.j && res.j.error) || 'That didn’t work. Please try again.'; err.hidden = false;
-        })
-        .catch(function () { done(); err.textContent = 'That didn’t work. Check your connection and try again.'; err.hidden = false; });
-    });
-  });
-})();
-
-</script>
 <script src="/assets/home-reach.js?v=20261118" defer></script><script src="/assets/site-header.js" defer></script></body>
 </html>
