@@ -20,7 +20,7 @@
   chips.forEach(function(c){c.addEventListener('click',function(){apply(c.getAttribute('data-cat'))})});
   var h=(location.hash||'').replace('#',''); if(h&&document.querySelector('.chip[data-cat="'+h+'"]')) apply(h);
 })();
-/* 2026-12-29: a clear next step on every post. Readers who get a third of the way down see a slim bar with one
+/* 2026-12-29: a clear next step on every post. Readers who scroll into the article see a slim bar with one
    button; the end-of-post box and mid-post links are marked so the visit counter sees the click. New posts get
    this too, because every post loads this file. */
 (function(){
@@ -43,7 +43,7 @@
   function chk(){
     var r=art.getBoundingClientRect(), past=(-r.top)/Math.max(r.height,1);
     var atEnd=end&&end.getBoundingClientRect().top<innerHeight;
-    bar.classList.toggle('on', past>0.33 && !atEnd);
+    bar.classList.toggle('on', (past>0.25 || scrollY>650) && !atEnd);
   }
   addEventListener('scroll',chk,{passive:true}); chk();
 })();
