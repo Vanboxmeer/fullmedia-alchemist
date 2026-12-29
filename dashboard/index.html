@@ -471,6 +471,26 @@ details.adv[open] summary::before{content:"−"}
 .media{position:relative;aspect-ratio:4/5;background:var(--surface-2);overflow:hidden}
 .media.vid{aspect-ratio:auto;min-height:180px}
 .media.own{aspect-ratio:auto;height:96px}
+/* 2026-12-29: Create video, the one video module */
+.cv{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,430px);gap:18px;align-items:start}
+@media(max-width:860px){.cv{grid-template-columns:1fr}}
+.cv-prev{position:sticky;top:0;display:grid;gap:8px;justify-items:center}
+.cv-frame{background:#000;border-radius:14px;overflow:hidden;width:100%;max-height:68vh}
+.cv-frame[data-shape=portrait]{aspect-ratio:9/16;max-width:calc(68vh*9/16)}
+.cv-frame[data-shape=wide]{aspect-ratio:16/9}
+.cv-frame[data-shape=square]{aspect-ratio:1/1;max-width:68vh}
+.cv-frame[data-shape=feed]{aspect-ratio:4/5;max-width:calc(68vh*4/5)}
+.cv-frame iframe{width:100%;height:100%;border:0;display:block;background:#000}
+.cv-stat{margin:0;text-align:center;min-height:1.2em}
+.cv-steps section{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 10px;background:var(--surface)}
+.cv-steps h3{margin:0 0 8px;font-size:14.5px;font-weight:700}
+.cv-bgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;max-height:236px;overflow:auto;padding:2px}
+.cv-bg{border:2px solid transparent;border-radius:10px;padding:0 0 5px;background:var(--surface-2);cursor:pointer;display:grid;gap:4px;font:inherit;font-size:11.5px;line-height:1.2;color:var(--ink-2);text-align:center;overflow:hidden}
+.cv-bg[aria-pressed=true]{border-color:var(--gold);color:var(--ink)}
+.cv-bg canvas{width:100%;aspect-ratio:16/9;display:block;background:#111}
+.cv-line{display:flex;gap:6px;align-items:center;margin-top:6px}.cv-line .input{flex:1;min-width:0}.cv-n{flex:none;width:38px;font-size:11.5px;color:var(--muted);text-align:right}
+.cv-l{display:grid;gap:3px}
+.cv-go{display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:sticky;bottom:0;background:var(--surface);padding:10px 0 4px}
 .vs-stage{display:grid;place-items:center}.vs-stage canvas,.vs-stage video{width:auto;max-width:100%;max-height:46vh;aspect-ratio:9/16;border-radius:14px;background:#000}
 .progress-line{height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden}.progress-line>div{height:100%;width:0;background:var(--gold);transition:width .2s linear}
 .out-field .seg{flex-wrap:wrap}
@@ -2477,7 +2497,7 @@ function wireFmtField(field, get, set) {
 const QUICK_FMT = 'carousel3', QUICK_MAX = 4;
 /* 2026-12-07: Image or carousel is always the starting choice; video is picked on purpose and never remembered (an old saved choice is cleared) */
 function quickKind() { try { localStorage.removeItem('fa-quick-kind:' + S.brand); } catch (e) {} return S._qkind === 'loop' ? 'loop' : 'pictures'; }
-function quickVidCost(n) { voiceLoad(); return slidesOf(n, 'carousel2') * MODEL_MULT[curModel()] + (picturesOn() ? SCENE_CREDITS * slidesOf(n, 'carousel2') : 0) + n + voiceCost() * n; }
+function quickVidCost(n) { voiceLoad(); return n * (1 + voiceCost()); } /* 2026-12-29: a video is its script (1 credit) plus an optional voice-over; no pictures are drawn */
 function quickShape() { try { const v = localStorage.getItem('fa-quick-shape:' + S.brand); return LOOP_SHAPES[v] ? v : 'portrait'; } catch (e) { return 'portrait'; } }
 function quickSet(k, v) { try { localStorage.setItem(k + ':' + S.brand, v); } catch (e) {} }
 function quickDaysText(n) { return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'; }
@@ -2490,14 +2510,14 @@ function paintQuick() {
   let n = quickN();
   const draw = () => {
     const kind = quickKind(), shp = quickShape();
-    body.innerHTML = `<div class="field" style="margin-bottom:10px"><div class="seg" id="qKind" role="group" aria-label="Post type"><button type="button" data-k="pictures" aria-pressed="${kind === 'pictures'}">Image or carousel</button><button type="button" data-k="loop" aria-pressed="${kind === 'loop'}">Short video</button></div>
+    body.innerHTML = `<div class="field" style="margin-bottom:10px"><div class="seg" id="qKind" role="group" aria-label="Post type"><button type="button" data-k="pictures" aria-pressed="${kind === 'pictures'}">Image or carousel</button><button type="button" data-k="loop" aria-pressed="${kind === 'loop'}">Video</button></div>
       <div class="seg" id="qShape" role="group" aria-label="Video shape" style="margin-top:8px;display:${kind === 'loop' ? 'inline-flex' : 'none'}">${Object.keys(LOOP_SHAPES).map((k) => `<button type="button" data-s="${k}" aria-pressed="${shp === k}">${LOOP_SHAPES[k]}</button>`).join('')}</div>
       <div style="display:${kind === 'loop' ? 'grid' : 'none'};gap:8px;margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:12px"><b class="small">Voice &amp; words</b>
         <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><label class="small muted" style="display:grid;gap:3px;min-width:200px;flex:1">Voice-over (reads the script)<select class="input" id="qVoice">${voiceOptions((voiceLoad(), S.vopt.voice || ''))}</select></label>
         <label class="small muted" style="display:grid;gap:3px;min-width:200px;flex:1">Words on screen<select class="input" id="qWords">${wordsOptions(wordsMode(), !!S.vopt.voice)}</select></label>
         <button type="button" class="btn btn-ghost btn-sm" id="qVoiceSet" title="Voice, tone, accent, pace, emotion and pronunciation">🎙 Voice settings &amp; preview</button></div></div></div>
       <div class="qc-act"><div class="stepper" id="qStep"><button type="button" id="qMinus" aria-label="Fewer posts">−</button><output id="qN">${n}</output><button type="button" id="qPlus" aria-label="More posts">+</button></div></div>
-      <p class="hint" style="margin-top:8px">${kind === 'loop' ? `Reads your blog when you press Transmute, then makes one short video (${LOOP_SHAPES[shp]}) for each of your newest posts: a script from the article, two new pictures drawn just for it${(S.vopt && S.vopt.voice) ? ', a spoken voice-over' : ''}, your logo and colours, and the link in the caption. ✦ ${quickVidCost(n)} credits. Nothing to type.` : `Reads your blog when you press Transmute, then makes one 3-image post for each of your newest posts (last 60 days only). ✦ ${costOf(n, QUICK_FMT)} credits. Nothing to type.`}</p>
+      <p class="hint" style="margin-top:8px">${kind === 'loop' ? `Reads your blog when you press Transmute, then makes one short video (${LOOP_SHAPES[shp]}) for each of your newest posts: a script from the article on a moving background from the library${(S.vopt && S.vopt.voice) ? ', a spoken voice-over' : ''}, your logo and colours, and the link in the caption. ✦ ${quickVidCost(n)} credits. Nothing to type.` : `Reads your blog when you press Transmute, then makes one 3-image post for each of your newest posts (last 60 days only). ✦ ${costOf(n, QUICK_FMT)} credits. Nothing to type.`}</p>
       <div id="qNone"></div>`;
     $$('#qKind [data-k]').forEach((b) => b.onclick = () => { S._qkind = b.dataset.k === 'loop' ? 'loop' : 'pictures'; draw(); });
     $$('#qShape [data-s]').forEach((b) => b.onclick = () => { quickSet('fa-quick-shape', b.dataset.s); draw(); });
@@ -2588,6 +2608,14 @@ async function blogFromForm(want) {
     campaign = c.campaign;
     if (brandPlatformNames()) await termsRpc('cc_campaign_set_platforms', { p_campaign: campaign.id, p_platforms: plats }).catch(() => {});
     const toneInstr = [toneInstruction(compTone), captionLengthInstruction(compCapLen)].filter(Boolean);
+    if (qLoop) { /* 2026-12-29: blog videos use the same video engine: a script from each article on a library background */
+      b.stop(true); S.loopShape = quickShape();
+      const gv = await makeVideoPosts({ campaign, notes: 'Share the newest blog post', count, items: fresh.slice(0, count).map((f) => ({ brief: String(f.title || ''), link: String(f.url || '') })), plan: null, link: '', plats });
+      openCampaign(campaign.id);
+      startVideoQueue(gv.skus);
+      loadProgress(true);
+      return;
+    }
     const g = await genApi('generate-campaign-content', { body: {
       brand: S.brand, campaignId: campaign.id, count, slidesPerPost: slidesParam(fmt), model: curModel(),
       quickBlog: true, userRequest: 'Make one post from each of our latest blog posts.', feedKind: 'brief', today: todayYmd(),
@@ -3197,8 +3225,7 @@ function postCardHtml(p, i) {
     <div class="post-body">
       <div class="post-top"><span class="card-badge pill ${fin || seal ? 'idle' : cls}">${fin ? 'Transmuting…' : seal ? 'Sealed' : esc(stageLabel(p, st))}</span><span class="post-date${dueIn(p) != null && dueIn(p) < 0 ? ' late' : isDueSoon(p) ? ' soon' : ''}">${dueLabel(p) ? `<b>${esc(dueLabel(p))}</b> · ` : ''}${esc(fmtDate(p.scheduled_date))}</span>${!fin && !seal ? `<button type="button" class="card-menu" data-a="menu" aria-label="More post actions">${icons.dots}</button>` : ''}</div>
       ${p.post_idea ? `<div class="post-idea">${esc(p.post_idea)}</div>` : ''}
-      ${loopOf(p) ? `<div class="loopblk" data-sku="${esc(p.sku)}"><div class="post-link small"><span class="tag">Reel · ${esc(LOOP_SHAPES[loopOf(p).shape] || 'Wide 16:9')}</span> <a href="#" data-a="lopen">Make the reel</a></div></div>` : ''}
-      ${vmodeOf(p) && (p.media_urls || []).length ? `<div class="post-link small"><span class="tag">${vmodeOf(p) === 'short' ? 'Short video' : 'Prepared for video'}</span> <a href="#" data-a="vopen">${vmodeOf(p) === 'short' ? 'Make the video' : 'Open the slides'}</a></div>` : ''}
+      ${loopOf(p) ? `<div class="loopblk" data-sku="${esc(p.sku)}"><div class="post-link small"><span class="tag">Video · ${esc(LOOP_SHAPES[loopOf(p).shape] || 'Portrait 9:16')}</span> <a href="#" data-a="lopen">Create video</a></div></div>` : ''}
       ${p.real_time_event_tag ? `<div class="post-brief" title="${esc(p.real_time_event_tag)}"><b>Post brief${p.event_start_date ? ' · ' + esc(fmtDate(p.event_start_date)) : ''}</b>${esc(p.real_time_event_tag)}</div>` : ''}
       <div class="caption">${esc(p.post_copy || '')}</div>
       <button type="button" class="more-link" data-more>Show more</button>
@@ -3268,7 +3295,7 @@ function wirePostCards(root) {
     };
     $('[data-a="copy"]', card).onclick = () => copyCaption(p());
     const ct = $('[data-a="copytitle"]', card); if (ct) ct.onclick = () => copyTitle(p());
-    { const lo = $('[data-a="lopen"]', card); if (lo) lo.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openLoopStudio(p(), null, { auto: true }); }; if ($('.loopblk', card)) paintLoopBlock(card, p()); }
+    { const lo = $('[data-a="lopen"]', card); if (lo) lo.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openCreateVideo(p()); }; if ($('.loopblk', card)) paintLoopBlock(card, p()); }
     { const vo = $('[data-a="vopen"]', card); if (vo) vo.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openVideoStudio(p(), vmodeOf(p()) === 'short' ? 'video' : 'prepared'); }; }
     { const dl = $('[data-a="dl"]', card); if (dl) dl.onclick = (e) => { e.stopPropagation(); downloadImages(p()); }; }
     { const ie = $('[data-a="imged"]', card); if (ie) ie.onclick = (e) => { e.stopPropagation(); openImageEditor(p(), +($('.media', card).dataset.idx || 0)); }; }
@@ -3279,10 +3306,7 @@ function wirePostCards(root) {
         <button type="button" data-m="edit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg> Edit caption &amp; details</button>
         <button type="button" data-m="improve">${icons.spark} Sharpen the caption <span class="muted small">(text only)</span></button>
         <button type="button" data-m="imged"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg> Edit this image <span class="muted small">(words, layout, picture)</span></button>
-        <button type="button" data-m="vplan">${icons.spark} Video plan <span class="muted small">(TikTok, Reels)</span></button>
-        <button type="button" data-m="vprep">${icons.spark} Prepared for video <span class="muted small">(9:16 slides)</span></button>
-        <button type="button" data-m="vmake">${icons.spark} Make the video <span class="muted small">(paid plans)</span></button>
-        <button type="button" data-m="loop">${icons.spark} Make an ambient loop <span class="muted small">(video, free)</span></button>
+        <button type="button" data-m="cvid">${icons.spark} Create video <span class="muted small">(background, words, sound)</span></button>
         <button type="button" data-m="fmts">${icons.spark} Other formats <span class="muted small">(text, thread, poll)</span></button>
         <button type="button" data-m="redo">${icons.spark} Redo the whole post</button>
         <div class="sep"></div>
@@ -3297,10 +3321,7 @@ function wirePostCards(root) {
           m.querySelector('[data-m="edit"]').onclick = () => openPostEditor(p());
           m.querySelector('[data-m="improve"]').onclick = () => openPostEditor(p(), { improve: true });
           m.querySelector('[data-m="redo"]').onclick = () => openRedo(p());
-          m.querySelector('[data-m="vplan"]').onclick = () => openVideoPlan(p());
-          m.querySelector('[data-m="vprep"]').onclick = () => openVideoStudio(p(), 'prepared');
-          m.querySelector('[data-m="vmake"]').onclick = () => openVideoStudio(p(), 'video');
-          m.querySelector('[data-m="loop"]').onclick = () => openLoopStudio(p());
+          m.querySelector('[data-m="cvid"]').onclick = () => openCreateVideo(p()); /* 2026-12-29: one video module (was Video plan, Prepared for video, Make the video, Make an ambient loop) */
           m.querySelector('[data-m="fmts"]').onclick = () => openPostFormats(p());
           m.querySelector('[data-m="download"]').onclick = () => downloadImages(p());
           m.querySelector('[data-m="slides"]').onclick = () => openSlides(p());
@@ -3960,7 +3981,7 @@ function saveVmode(skus, mode) {
   try { const m = vmMap(); skus.forEach((k) => { if (mode) m[k] = mode; else delete m[k]; }); localStorage.setItem(VM_KEY, JSON.stringify(m)); } catch (e) {}
   return api('alchemist-video-plan', { body: { action: 'set_mode', brand: S.brand, skus, mode: mode || '' } }).catch(() => null);
 }
-function outMode() { return S.out === 'prepared' || S.out === 'short' || S.out === 'loop' || S.out === 'ad' ? S.out : 'standard'; }
+function outMode() { if (S.out === 'loop') S.out = 'ad'; return S.out === 'prepared' || S.out === 'short' || S.out === 'loop' || S.out === 'ad' ? S.out : 'standard'; }
 function isVideoFirst() { const m = outMode(); return m === 'ad' || m === 'loop'; }
 /* Ambient loops (2026-12-01): a loop is designed in the browser (/loops/), never sent to a server. Only the small recipe (<1 KB) is kept, per post. */
 const LM_KEY = 'fa-loopmap';
@@ -4111,17 +4132,17 @@ function loopVideoFor(sku) {
 }
 async function paintLoopBlock(root, p) {
   const blk = root && root.querySelector ? root.querySelector('.loopblk') : null; if (!blk || !p) return;
-  const lm = loopOf(p) || {}, shp = LOOP_SHAPES[lm.shape] || 'Wide 16:9', v = await loopVideoFor(p.sku), lab = lm.kind === 'ad' ? 'Short video' : 'Reel';
+  const lm = loopOf(p) || {}, shp = LOOP_SHAPES[lm.shape] || 'Wide 16:9', v = await loopVideoFor(p.sku), lab = 'Video';
   const cloud = p.video_url || ((S.posts || []).find((x) => x.sku === p.sku) || {}).video_url || '';
   const hasVc = lm.kind === 'ad' && lm.beats && lm.beats.length ? !!(await voiceGet(p.sku)) : false;
-  const vBtn = lm.kind === 'ad' && lm.beats && lm.beats.length ? `<button type="button" class="btn btn-ghost btn-sm" data-lo="voice" title="Voice, words on screen, tone and accent">🎙 ${hasVc ? 'Voice & words' : 'Add a voice-over'}</button>` : '';
+  const vBtn = ''; void hasVc; /* 2026-12-29: voice, words and background are all changed in Create video */
   if (!(v && v.blob) && cloud) {
-    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">saved to your account</span></div><video controls loop playsinline preload="metadata"${posterGet(p.sku) ? ` poster="${posterGet(p.sku)}"` : ''} src="${esc(cloud)}" style="width:100%;max-height:380px;border-radius:12px;background:#000"></video><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><a class="btn btn-gold btn-sm" href="${esc(cloud)}" target="_blank" rel="noopener" download="${esc(videoFileName(p, 'mp4'))}" data-vdl="1">Download video</a><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Edit the ${lm.kind === 'ad' ? 'video' : 'reel'}</button><button type="button" class="btn btn-ghost btn-sm" data-lo="redo">Make it again</button>${vBtn}</div>`;
+    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">saved to your account</span></div><video controls loop playsinline preload="metadata"${posterGet(p.sku) ? ` poster="${posterGet(p.sku)}"` : ''} src="${esc(cloud)}" style="width:100%;max-height:380px;border-radius:12px;background:#000"></video><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><a class="btn btn-gold btn-sm" href="${esc(cloud)}" target="_blank" rel="noopener" download="${esc(videoFileName(p, 'mp4'))}" data-vdl="1">Download video</a><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Edit video</button>${vBtn}</div>`;
   } else if (v && v.blob) {
     const url = URL.createObjectURL(v.blob);
-    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">${(v.size / 1048576).toFixed(1)} MB · ${cloud ? 'saved to your account' : 'on this device only'}</span></div><video controls loop playsinline preload="metadata"${posterGet(p.sku) ? ` poster="${posterGet(p.sku)}"` : ''} src="${url}" style="width:100%;max-height:380px;border-radius:12px;background:#000"></video><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><a class="btn btn-gold btn-sm" download="${esc(videoFileName(p, (v.blob && /webm/.test(v.blob.type || v.type || '')) ? 'webm' : 'mp4'))}" href="${url}">Download video</a><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Edit the ${lm.kind === 'ad' ? 'video' : 'reel'}</button><button type="button" class="btn btn-ghost btn-sm" data-lo="redo">Make it again</button>${vBtn}</div>`;
+    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">${(v.size / 1048576).toFixed(1)} MB · ${cloud ? 'saved to your account' : 'on this device only'}</span></div><video controls loop playsinline preload="metadata"${posterGet(p.sku) ? ` poster="${posterGet(p.sku)}"` : ''} src="${url}" style="width:100%;max-height:380px;border-radius:12px;background:#000"></video><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><a class="btn btn-gold btn-sm" download="${esc(videoFileName(p, (v.blob && /webm/.test(v.blob.type || v.type || '')) ? 'webm' : 'mp4'))}" href="${url}">Download video</a><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Edit video</button>${vBtn}</div>`;
   } else {
-    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">not made yet</span></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-gold btn-sm" data-lo="make">Make the ${lm.kind === 'ad' ? 'video' : 'reel'} (${lm.kind === 'ad' && lm.beats ? adDuration(lm.beats.length) : 15} s)</button><button type="button" class="btn btn-ghost btn-sm" data-lo="edit">Customize first</button></div>`;
+    blk.innerHTML = `<div class="small" style="margin:4px 0 6px"><span class="tag">${lab} · ${esc(shp)}</span> <span class="muted">not made yet</span></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-gold btn-sm" data-lo="edit">Create video</button></div>`;
   }
   if (v && v.blob && !posterGet(p.sku)) { /* older videos: grab a frame once so the tile has a thumbnail */
     try { const vv = document.createElement('video'); vv.muted = true; vv.playsInline = true; vv.preload = 'auto'; vv.src = URL.createObjectURL(v.blob);
@@ -4131,21 +4152,7 @@ async function paintLoopBlock(root, p) {
   blk.querySelectorAll('a[data-vdl]').forEach((el) => el.addEventListener('click', async (e) => { /* cross-site links ignore the download name, so fetch it and save it under the SEO name */
     e.preventDefault(); try { const r = await fetch(el.href); if (!r.ok) throw 0; vDownload(await r.blob(), el.getAttribute('download') || 'video.mp4'); } catch (x) { window.open(el.href, '_blank', 'noopener'); }
   }));
-  blk.querySelectorAll('[data-lo]').forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation();
-    if (b.dataset.lo === 'voice') { /* 2026-12-09: add or change the voice and the words on screen of a video you already have */
-      voiceLoad(); const before = { voice: S.vopt.voice, k: JSON.stringify(voiceParams()) };
-      openVoiceSheet(async () => {
-        const lm2 = loopOf(p) || {}; if (!lm2.beats || !lm2.beats.length) return;
-        if (S.vopt.voice && (S.vopt.voice !== before.voice || JSON.stringify(voiceParams()) !== before.k || !(await voiceGet(p.sku)))) {
-          toast('Making the voice-over…', 'ok', 4000);
-          const ok = await makeVoice(p.sku, lm2.beats); if (!ok) return;
-        }
-        saveLoopPlan([p.sku], lm2.shape || 'portrait', { words: wordsMode() });
-        openLoopStudio(p, null, { auto: true });
-      }, true);
-      return;
-    }
-    openLoopStudio(p, null, { auto: b.dataset.lo === 'make' || b.dataset.lo === 'redo', fresh: b.dataset.lo === 'redo' }); });
+  blk.querySelectorAll('[data-lo]').forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openCreateVideo(p); });
 }
 function repaintLoopBlocks(sku) { $$('.loopblk').forEach((b) => { if (b.dataset.sku === sku) { const p = (S.posts || []).find((x) => x.sku === sku) || { sku }; paintLoopBlock(b.parentNode, p); } }); }
 async function loopPostSlides(p) {
@@ -4251,14 +4258,16 @@ async function makeAdVideoPosts({ campaign, notes, count, items, plan }) {
   return { skus, created: skus.length, credits_used: g.credits_used != null ? g.credits_used : quickVidCost(skus.length), videoFirst: true, scenes_queued: g.scenes_queued };
 }
 async function makeVideoPosts({ campaign, notes, count, items, plan, link, plats }) {
-  if (outMode() === 'ad') return makeAdVideoPosts({ campaign, notes, count, items, plan });
-  const kind = outMode() === 'loop' ? 'loop' : 'ad', shape = S.loopShape || (kind === 'loop' ? 'wide' : 'portrait');
+  /* 2026-12-29: one kind of video. Each post gets a script written from the idea or the article (1 credit), and the
+     video is drawn on a moving background from the library (the one picked, or the one the script writer suggests).
+     No pictures are drawn for it. */
+  const kind = 'ad', shape = S.loopShape || 'portrait';
   let briefs = [];
   if (items && items.length) briefs = items.map((it) => ({ note: String(it.brief || '').trim(), url: it.link ? normalizeUrl(it.link) : '' }));
   else if (plan && planBriefs(plan).length) briefs = planBriefs(plan).map((x) => ({ note: x.brief, url: x.link }));
   else for (let i = 0; i < count; i++) briefs.push({ note: notes, url: link || '' });
   briefs = briefs.slice(0, 10);
-  const b = brew('Making your videos', ['Reading your idea…', 'Writing the script…', 'Saving the posts…', 'Getting the studio ready…'], 'About ' + Math.max(20, briefs.length * 12) + ' seconds.', { give: `Your idea + ✦ ${briefs.length}`, get: `${briefs.length} video${briefs.length === 1 ? '' : 's'}` });
+  const b = brew('Making your videos', ['Reading your idea…', 'Writing the script…', 'Saving the posts…', 'Getting the studio ready…'], 'About ' + Math.max(20, briefs.length * 12) + ' seconds.', { give: `Your idea + ✦ ${quickVidCost(briefs.length)}`, get: `${briefs.length} video${briefs.length === 1 ? '' : 's'}` });
   const skus = [], prev = [], skipped = []; let unreadN = 0, noLinkN = 0;
   try {
     for (let i = 0; i < briefs.length; i++) {
@@ -4285,11 +4294,10 @@ async function makeVideoPosts({ campaign, notes, count, items, plan, link, plats
       if (!r.sku) continue;
       skus.push(r.sku);
       if (tgt) { try { await api('alchemist-ad-brief', { body: { action: 'set_link', brand: S.brand, sku: r.sku, url: normalizeUrl(tgt) } }); } catch (e) {} }
-      let adImg = kind === 'ad' ? (d.image || '') : '';
-      if (kind === 'ad' && !adImg && d.image_url) adImg = await fetchImgData(d.image_url);
-      if (adImg) await adImgSave(r.sku, adImg);
       const beatsNew = kind === 'ad' ? [d.hook].concat((d.lines || []).map((l) => l.t)).filter(Boolean) : [], hlsNew = kind === 'ad' ? [''].concat((d.lines || []).map((l) => l.hl || '')) : [];
-      saveLoopPlan([r.sku], shape, { kind, beats: beatsNew, hls: hlsNew, hasImg: !!adImg, url: '', cta: kind === 'ad' ? ((S.vopt && S.vopt.cta) || d.cta || 'Learn more') : '', scene: fixedSceneOf() || (d.scene_spec ? '' : (kind === 'ad' ? d.scene : '')) || '', spec: (!fixedSceneOf() && d.scene_spec) ? d.scene_spec : null, genre: (S.vopt && S.vopt.genre) || '', len: kind === 'loop' ? ((S.vopt && S.vopt.len) || 0) : 0 });
+      const sceneNew = fixedSceneOf() || (VID_SCENES.some((x) => x[0] && x[0] === d.scene) ? d.scene : '') || brandLook({ post_idea: title }).scene;
+      saveLoopPlan([r.sku], shape, { kind, beats: beatsNew, hls: hlsNew, hasImg: false, url: '', cta: (S.vopt && S.vopt.cta) || d.cta || 'Learn more', scene: sceneNew, spec: null, bg: 'scene', genre: (S.vopt && S.vopt.genre) || '', len: 0, words: wordsMode() });
+      if (S.vopt && S.vopt.voice && beatsNew.length) { const vOk = await makeVoice(r.sku, beatsNew); if (vOk) saveLoopPlan([r.sku], shape, { vkey: cvVoiceKey(beatsNew) }); else if (wordsMode() === 'hide') saveLoopPlan([r.sku], shape, { words: 'show' }); }
       b.update({ give: `Your idea + ✦ ${briefs.length}`, get: `${skus.length} of ${briefs.length} done` });
     }
     b.stop(true);
@@ -4302,7 +4310,7 @@ async function makeVideoPosts({ campaign, notes, count, items, plan, link, plats
     if (unreadN) setTimeout(() => toast(`${unreadN === skus.length ? 'The' : unreadN} article${unreadN === 1 ? '' : 's'} couldn’t be read in full (the site draws its pages with JavaScript or blocks readers), so ${unreadN === 1 ? 'that video is' : 'those videos are'} built from the title and your note only. Open the video and edit the lines, or paste the article text into your note and make it again.`, 'info', 14000), 2500);
     else if (noLinkN) setTimeout(() => toast('Tip: add the link to the article you want the video to be about. Without it the video is written from your words and the brand.', 'info', 10000), 2500);
   }
-  return { skus, created: skus.length, credits_used: skus.length, videoFirst: true };
+  return { skus, created: skus.length, credits_used: quickVidCost(skus.length), videoFirst: true };
 }
 let _vqHold = null, _vqHoldTimer = null, _vqHoldN = 0;
 function vqHoldStart(n) {
@@ -4357,7 +4365,7 @@ function _runLoopHidden(p) {
   const onMsg = (ev) => {
     if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
     const m = ev.data || {};
-    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } /* 2026-12-13: removed loopPostSlides fallback for ad mode — card PNGs have text overlay, causing text-on-text */ if (!slides.length) { console.warn('[loops] ad video skipped for ' + p.sku + ': no scene images available'); if (frame && frame.parentNode) frame.parentNode.removeChild(frame); frame = null; return; } if (lm.own && slides.length && assets && charInPictures()) { assets.mascot = ''; assets.poses = {}; } /* 2026-12-08: the character is already drawn into its own pictures; never a second copy on top */ } const rc = null; /* 2026-12-08: a video drawn by the queue is always a fresh design, never a replay of an old saved one */ const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); const vc = isAd ? await voiceGet(p.sku) : null; if (vc && vc.length) { const md = await voiceDur(vc); if (md) dz.loop = Math.max(dz.loop, Math.min(60, Math.round(lm.beats.length * (md + .5) + 3.2))); } frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, brandPal: pal, sound: ds.sound || null, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand, voice: vc || null, words: (vc && vc.length) ? (lm.words || 'show') : (lm.words === 'caption' ? 'caption' : 'show') } : null, recipe: rc, design: dz, auto: true, recentThemes: (function(){try{return JSON.parse(localStorage.getItem("loops-themes-"+String(S.brand||"any").toLowerCase().slice(0,40))||"[]")||[]}catch(e){return[]}})() }, location.origin); } });
+    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; /* 2026-12-29: a video is drawn on a moving background from the library, never on pictures */ } const rc = null; /* 2026-12-08: a video drawn by the queue is always a fresh design, never a replay of an old saved one */ const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); const vc = isAd ? await voiceGet(p.sku) : null; if (vc && vc.length) { const md = await voiceDur(vc); if (md) dz.loop = Math.max(dz.loop, Math.min(60, Math.round(lm.beats.length * (md + .5) + 3.2))); } frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, brandPal: pal, sound: ds.sound || null, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand, voice: vc || null, bg: 'scene', words: (vc && vc.length) ? (lm.words || 'show') : (lm.words === 'caption' ? 'caption' : 'show') } : null, recipe: rc, design: dz, auto: true, recentThemes: (function(){try{return JSON.parse(localStorage.getItem("loops-themes-"+String(S.brand||"any").toLowerCase().slice(0,40))||"[]")||[]}catch(e){return[]}})() }, location.origin); } });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); if (m.recipe && m.recipe.ad && m.recipe.ad.beats && m.recipe.ad.beats.length) saveLoopPlan([p.sku], (m.recipe.shape || sh), { beats: m.recipe.ad.beats, hls: m.recipe.ad.hls || [], cta: m.recipe.ad.cta || lm.cta || '' }); }
     else if (m.type === 'loops-theme-used' && m.themeId) { try{var tk='loops-themes-'+String(S.brand||'any').toLowerCase().slice(0,40),ar=JSON.parse(localStorage.getItem(tk)||'[]')||[];ar=ar.filter(function(x){return x!==m.themeId});ar.unshift(m.themeId);localStorage.setItem(tk,JSON.stringify(ar.slice(0,8)))}catch(e){} }
     else if (m.type === 'loops-close') cleanup();
@@ -4372,16 +4380,177 @@ function loopLines(p) {
   const out = []; (raw.match(/[^.!?]+[.!?]?/g) || []).forEach((x) => { x = x.trim(); if (x.length >= 18 && x.length <= 110 && out.length < 3) out.push(x); });
   return out;
 }
-function loopDesign(p, sh, words) {
-  const bd = S.brandData || {}; const ov = loopOf(p) || {};
-  const hay = (String(S.brand || '') + ' ' + String(bd.description || bd.about || '') + ' ' + String(p.post_idea || '')).toLowerCase();
+function brandLook(p) {
+  const bd = S.brandData || {};
+  const hay = (String(S.brand || '') + ' ' + String(bd.description || bd.about || '') + ' ' + String((p && p.post_idea) || '')).toLowerCase();
   const map = [[/night|club|bar|lounge|dj|party|music|concert|event/, 'city', 'house', 'rain'], [/book|read|learn|school|study|library|kids/, 'forest', 'ambient', 'wind'], [/game|tech|app|software|ai|crypto|code|wheel|quest/, 'space', 'synth', 'none'], [/travel|beach|hotel|resort|island|surf|vacation/, 'palm', 'tropical', 'ocean'], [/food|cafe|coffee|restaurant|wine|kitchen|bakery|menu/, 'lanterns', 'chill', 'none'], [/park|nature|outdoor|hike|camp|garden|vapor|smooth/, 'aurora', 'ambient', 'wind']];
   let sc = 'rooftop', gn = 'lofi', tx = 'none';
   for (const m of map) { if (m[0].test(hay)) { sc = m[1]; gn = m[2]; tx = m[3]; break; } }
+  return { scene: sc, genre: gn, texture: tx };
+}
+function loopDesign(p, sh, words) {
+  const ov = loopOf(p) || {};
+  let { scene: sc, genre: gn, texture: tx } = brandLook(p);
   let spec = null;
   if (ov.scene) { sc = ov.scene; tx = 'none'; } else if (ov.spec && ov.spec.layers) { spec = ov.spec; sc = 'ai'; if (spec.sound) { gn = spec.sound.genre || gn; tx = spec.sound.texture || 'none'; } }
   if (ov.genre) { gn = ov.genre; if (gn === 'none') tx = 'none'; }
   return { spec, scene: sc, loop: ov.len ? Math.max(6, Math.min(60, +ov.len)) : 15, speed: 1, words: words.join('\n'), fx: '', wcol: '#ffffff', wsize: 58, wpos: (sh === 'portrait' || sh === 'feed') ? 'middle' : 'bottom', genre: gn, tex: tx, seed: Date.now()%99999 };
+}
+/* ── Create video (2026-12-29) ──────────────────────────────────────────
+   Brad: "the create video module is wrong, it's like 3 different video models layered … the video is of images not
+   the library of backgrounds … needs complete revamp." There were five tools on top of each other: a text video plan,
+   9:16 prepared slides, a slideshow of the post's pictures, the ambient-loop studio with every editor panel, and
+   Short video, which only worked from newly drawn AI pictures. This is the one module now: pick a moving background
+   from the library, the words, the sound, the shape and the ending, watch it live, and make it. The video is drawn in
+   the browser and saved to the post (no credits). Only a new voice-over, or having the Alchemist write the words,
+   uses credits, and the cost shows before anything is spent. Videos already on posts are kept as they are. */
+function cvDefaultBeats(p) {
+  const head = String((p && p.post_idea) || '').split(/\s*[:|—–]\s*/)[0].trim();
+  const out = [];
+  [head].concat(adBeats((p && (p.post_copy || p.caption)) || '')).forEach((x) => { x = String(x || '').trim(); if (x && !out.some((y) => y.toLowerCase() === x.toLowerCase())) out.push(x.slice(0, 90)); });
+  return out.slice(0, 5);
+}
+function cvVoiceKey(beats) { voiceLoad(); return JSON.stringify([(beats || []).map((x) => String(x).trim()), voiceParams()]); }
+function openCreateVideo(p, opts) {
+  opts = opts || {};
+  if (!p || !p.sku) return;
+  if (!canMakeVideo()) { toast('Making a video is part of the paid plans. Image posts work on every plan.', 'info', 8000); return; }
+  voiceLoad();
+  const lm = loopOf(p) || {};
+  const sceneIds = VID_SCENES.map((x) => x[0]).filter(Boolean);
+  const st = {
+    shape: LOOP_SHAPES[lm.shape] ? lm.shape : 'portrait',
+    scene: sceneIds.includes(lm.scene) ? lm.scene : (sceneIds.includes(fixedSceneOf()) ? fixedSceneOf() : brandLook(p).scene),
+    beats: (lm.kind === 'ad' && lm.beats && lm.beats.length ? lm.beats : cvDefaultBeats(p)).map((x) => String(x)).slice(0, 6),
+    hls: lm.kind === 'ad' && Array.isArray(lm.hls) ? lm.hls.slice(0, 6) : [],
+    cta: lm.cta || (S.vopt && S.vopt.cta) || 'Learn more',
+    genre: lm.genre || (S.vopt && S.vopt.genre) || '',
+    voice: S.vopt.voice || '',
+    words: ['show', 'caption', 'hide'].includes(lm.words) ? lm.words : wordsMode(),
+  };
+  if (!st.beats.length) st.beats = [String(p.post_idea || S.brand || 'Hello').slice(0, 80)];
+  const savedBeats = (lm.beats || []).map((x) => String(x).trim()).join('\n');
+  let frame = null, ready = false, busy = false, done = false, clips = null, pushT = null;
+  const voiceFresh = () => !!(st.voice && clips && clips.length && (lm.vkey ? lm.vkey === cvVoiceKey(st.beats) : st.beats.map((x) => x.trim()).join('\n') === savedBeats));
+  const body = `<div class="cv">
+    <div class="cv-prev"><div class="cv-frame" id="cvFrame" data-shape="${st.shape}"><iframe title="Video preview" allow="autoplay" src="/loops/?embed=1&simple=1&shape=${st.shape}"></iframe></div><p class="small muted cv-stat" id="cvStat" role="status">Loading the preview…</p></div>
+    <div class="cv-steps">
+      <section><h3>1. Background</h3><div class="cv-bgs" id="cvBgs">${VID_SCENES.filter((x) => x[0]).map((x) => `<button type="button" class="cv-bg" data-bg="${esc(x[0])}" aria-pressed="${x[0] === st.scene}"><canvas width="160" height="90"></canvas><span>${esc(x[1])}</span></button>`).join('')}</div></section>
+      <section><h3>2. Words</h3><p class="small muted" style="margin:0 0 4px">One line for each scene of the video. Short lines read best.</p><div id="cvLines"></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn btn-ghost btn-sm" id="cvAdd">+ Add a line</button><button type="button" class="btn btn-ghost btn-sm" id="cvWrite">${icons.spark} Write them from the post <span class="muted small">(✦ 1)</span></button></div></section>
+      <section><h3>3. Sound</h3><div class="row" style="gap:10px;flex-wrap:wrap">
+        <label class="small muted cv-l">Music<select class="input" id="cvMusic">${VID_MUSIC.map((x) => `<option value="${x[0]}"${x[0] === st.genre ? ' selected' : ''}>${x[1]}</option>`).join('')}</select></label>
+        <label class="small muted cv-l">Voice-over<select class="input" id="cvVoice">${voiceOptions(st.voice)}</select></label>
+        <label class="small muted cv-l" id="cvWordsL">Words on screen<select class="input" id="cvWords">${wordsOptions(st.words, !!st.voice)}</select></label></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="cvVoiceSet" style="margin-top:8px">🎙 Voice settings</button></section>
+      <section><h3>4. Shape</h3><div class="seg" id="cvShape" role="group" aria-label="Video shape">${Object.keys(LOOP_SHAPES).map((k) => `<button type="button" data-s="${k}" aria-pressed="${k === st.shape}">${LOOP_SHAPES[k]}</button>`).join('')}</div></section>
+      <section><h3>5. Ending</h3><label class="small muted cv-l">Button on the last screen, under your logo<input class="input" id="cvCta" maxlength="28" value="${esc(st.cta)}" placeholder="Learn more"></label></section>
+      <div class="cv-go"><button type="button" class="btn btn-gold" id="cvMake" disabled>Make the video</button><span class="small muted" id="cvCost"></span></div>
+    </div></div>`;
+  const onMsg = (ev) => {
+    if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
+    const m = ev.data || {};
+    if (m.type === 'loops-ready') init();
+    else if (m.type === 'loops-recorded') finished(m);
+  };
+  window.addEventListener('message', onMsg);
+  const sheet = openSheet({ title: 'Create video', body, onClose: () => { window.removeEventListener('message', onMsg); clearTimeout(pushT); } });
+  sheet.el.style.width = 'min(1120px,100vw)';
+  const el = sheet.el, stat = (t, bad) => { const x = $('#cvStat', el); if (x) { x.textContent = t || ''; x.style.color = bad ? 'var(--red)' : ''; } };
+  frame = $('#cvFrame iframe', el);
+  const send = (o) => { try { frame.contentWindow.postMessage(o, location.origin); } catch (e) {} };
+  const adOf = () => ({ beats: st.beats.map((x) => x.trim()).filter(Boolean), hls: st.hls, cta: st.cta, words: voiceFresh() ? st.words : (st.words === 'caption' ? 'caption' : 'show'), bg: 'scene' });
+  let sent = {};
+  const push = (extra) => { if (!ready) return; clearTimeout(pushT); pushT = setTimeout(() => {
+    const o = Object.assign({ scene: st.scene, genre: st.genre || 'auto', shape: st.shape, ad: adOf() }, extra || {}), msg = { type: 'loops-set', ad: o.ad };
+    ['scene', 'genre', 'shape'].forEach((k) => { if (o[k] !== sent[k]) { msg[k] = o[k]; sent[k] = o[k]; } }); /* only what changed, so typing never rebuilds the music */
+    send(msg); }, 160); };
+  const paintCost = () => {
+    const c = $('#cvCost', el); if (!c) return;
+    const need = st.voice && !voiceFresh() ? voiceCost() : 0;
+    c.textContent = need ? `✦ ${need} credit${need === 1 ? '' : 's'} for the new voice-over. The video itself is free.` : 'Free. It’s drawn in your browser and saved to this post.';
+    const wl = $('#cvWords', el); if (wl) wl.innerHTML = wordsOptions(st.words, !!st.voice);
+  };
+  const paintLines = () => {
+    const box = $('#cvLines', el);
+    box.innerHTML = st.beats.map((t, i) => `<div class="cv-line"><span class="cv-n">${i === 0 ? 'Hook' : i + 1}</span><input class="input" data-i="${i}" maxlength="90" value="${esc(t)}" aria-label="Line ${i + 1}"><button type="button" class="icon-btn" data-x="${i}" aria-label="Remove line ${i + 1}"${st.beats.length < 2 ? ' disabled' : ''}>${icons.close}</button></div>`).join('');
+    $$('input[data-i]', box).forEach((x) => { x.oninput = () => { st.beats[+x.dataset.i] = x.value; st.hls[+x.dataset.i] = ''; paintCost(); push(voiceFresh() ? null : { ad: Object.assign(adOf(), { voice: null }) }); }; });
+    $$('[data-x]', box).forEach((b) => { b.onclick = () => { const i = +b.dataset.x; st.beats.splice(i, 1); st.hls.splice(i, 1); paintLines(); paintCost(); push(); }; });
+    $('#cvAdd', el).disabled = st.beats.length >= 6;
+  };
+  paintLines(); paintCost();
+  async function init() {
+    if (ready || !frame || !frame.contentWindow) return;
+    const assets = await loopAssets();
+    const bd = S.brandData || {}, ds = bd.design_system || {}, pal = ds.palette || {};
+    const cols = [pal.ground, pal.accent, pal.second, pal.ink, pal.paper, pal.primary, pal.secondary, bd.primary_color, bd.card_bg].filter((c, i, a) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) && a.indexOf(c) === i);
+    if (st.voice) clips = await voiceGet(p.sku);
+    const dz = loopDesign(p, st.shape, []); dz.scene = st.scene; dz.spec = null; dz.loop = adDuration(adOf().beats.length); if (st.genre) dz.genre = st.genre;
+    const ad = Object.assign({ url: '', name: S.brand, voice: voiceFresh() ? clips : null }, adOf());
+    send({ type: 'loops-init', shape: st.shape, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, brandPal: pal, sound: ds.sound || null, words: [], assets, slides: [], lines: [], ad, recipe: null, design: dz, auto: false });
+    sent = { scene: st.scene, genre: st.genre || 'auto', shape: st.shape };
+    ready = true; $('#cvMake', el).disabled = false; stat('Live preview. Every change shows here straight away.');
+    const L = frame.contentWindow.__loops;
+    $$('.cv-bg canvas', el).forEach((cv, i) => setTimeout(() => { try { if (L && L.thumb) L.thumb(cv.parentElement.dataset.bg, cv.getContext('2d')); } catch (e) {} }, 120 + i * 35));
+    if (opts.make) make();
+  }
+  $('#cvBgs', el).onclick = (e) => { const b = e.target.closest('.cv-bg'); if (!b || busy) return; st.scene = b.dataset.bg; $$('.cv-bg', el).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); push(); };
+  $('#cvAdd', el).onclick = () => { if (st.beats.length >= 6) return; st.beats.push(''); st.hls.push(''); paintLines(); paintCost(); const ins = $$('#cvLines input', el); if (ins.length) ins[ins.length - 1].focus(); };
+  $('#cvMusic', el).onchange = (e) => { st.genre = e.target.value; push(); };
+  $('#cvVoice', el).onchange = async (e) => { st.voice = e.target.value; S.vopt.voice = st.voice; voiceStore(); if (st.voice) brandVoiceSave(); if (st.voice && !clips) clips = await voiceGet(p.sku); if (!st.voice && st.words === 'hide') st.words = 'show'; paintCost(); push({ ad: Object.assign(adOf(), { voice: voiceFresh() ? clips : null }) }); };
+  $('#cvWords', el).onchange = (e) => { st.words = e.target.value; push(); };
+  $('#cvVoiceSet', el).onclick = () => openVoiceSheet(() => { voiceLoad(); st.voice = S.vopt.voice || ''; const vs = $('#cvVoice', el); if (vs) vs.innerHTML = voiceOptions(st.voice); paintCost(); push({ ad: Object.assign(adOf(), { voice: voiceFresh() ? clips : null }) }); });
+  $$('#cvShape [data-s]', el).forEach((b) => { b.onclick = () => { if (busy) return; st.shape = b.dataset.s; $$('#cvShape [data-s]', el).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); $('#cvFrame', el).dataset.shape = st.shape; push(); }; });
+  $('#cvCta', el).oninput = (e) => { st.cta = e.target.value.trim().slice(0, 28); push(); };
+  $('#cvWrite', el).onclick = async () => {
+    if (busy) return;
+    if (needMore(1)) return;
+    if (!await confirmDialog('Have the Alchemist write the lines from this post and its link? It uses 1 credit.', 'Write them')) return;
+    const btn = $('#cvWrite', el); btn.disabled = true; stat('Writing the lines from the post…');
+    try {
+      const url = (() => { try { const x = new URL(normalizeUrl(p.content_link || '')); return (x.pathname.replace(/\/+$/, '') === '' && !x.search) ? '' : x.toString(); } catch (e) { return ''; } })();
+      const d = await api('alchemist-ad-brief', { body: { action: 'brief', brand: S.brand, title: String(p.post_idea || '').slice(0, 120), url, note: String(p.post_copy || '').slice(0, 1400), index: 1, total: 1, previous: [], scenes: VID_SCENES.map((x) => x[0]).filter(Boolean), kind: 'ad', style: 'auto' } });
+      const nb = [d.hook].concat((d.lines || []).map((l) => l.t)).filter(Boolean).slice(0, 6);
+      if (nb.length) { st.beats = nb; st.hls = [''].concat((d.lines || []).map((l) => l.hl || '')).slice(0, 6); }
+      if (d.cta) { st.cta = String(d.cta).slice(0, 28); $('#cvCta', el).value = st.cta; }
+      paintLines(); paintCost(); push({ ad: Object.assign(adOf(), { voice: null }) });
+      stat('New lines written. Change any of them, then make the video.');
+    } catch (e) { if (e && e.status === 401) return; stat(e.message || 'The lines couldn’t be written. Try again.', true); }
+    btn.disabled = false;
+  };
+  async function make() {
+    if (busy || !ready) return;
+    st.beats = st.beats.map((x) => x.trim()).filter(Boolean);
+    if (!st.beats.length) { paintLines(); return stat('Add at least one line of words first.', true); }
+    busy = true; const mk = $('#cvMake', el); mk.disabled = true;
+    try {
+      let vkey = lm.vkey || '';
+      if (st.voice && !voiceFresh()) {
+        const cost = voiceCost(); if (needMore(cost)) { busy = false; mk.disabled = false; return; }
+        stat('Recording the voice-over…');
+        const ok = await makeVoice(p.sku, st.beats);
+        if (ok) { clips = await voiceGet(p.sku); vkey = cvVoiceKey(st.beats); lm.vkey = vkey; }
+        else { clips = null; if (st.words === 'hide') st.words = 'show'; }
+      }
+      saveLoopPlan([p.sku], st.shape, { kind: 'ad', beats: st.beats, hls: st.hls.slice(0, st.beats.length), cta: st.cta || 'Learn more', scene: st.scene, spec: null, bg: 'scene', genre: st.genre, words: voiceFresh() ? st.words : (st.words === 'caption' ? 'caption' : 'show'), hasImg: false, own: false, url: '', len: 0, vkey: voiceFresh() ? vkey : '' });
+      send({ type: 'loops-set', scene: st.scene, genre: st.genre || 'auto', shape: st.shape, ad: Object.assign(adOf(), { voice: voiceFresh() ? clips : null }) });
+      stat('Making the video… about a minute. Keep this window open.');
+      S.finishing.add(p.sku);
+      setTimeout(() => send({ type: 'loops-make' }), 900);
+      setTimeout(() => { if (!done && document.body.contains(el)) { busy = false; mk.disabled = false; S.finishing.delete(p.sku); stat('The video is taking longer than it should. Press Make the video to try again.', true); } }, 4 * 60 * 1000);
+    } catch (e) { busy = false; mk.disabled = false; S.finishing.delete(p.sku); if (e && e.status === 401) return; stat(e.message || 'Something went wrong. Try again.', true); }
+  }
+  async function finished(m) {
+    if (done) return; done = true;
+    posterSet(p.sku, m.poster);
+    stat('Saving the video to your post…');
+    try { await cloudSaveVideo(p.sku); } catch (e) {}
+    S.finishing.delete(p.sku);
+    repaintLoopBlocks(p.sku); try { if (S.view === 'campaign') renderCampaign(); else if (S.view === 'home') renderHome(); } catch (e) {}
+    toast('Video ready on this post.', 'ok');
+    setTimeout(() => sheet.close(), 900);
+  }
+  $('#cvMake', el).onclick = make;
 }
 function openLoopStudio(p, shapeIn, opts) {
   opts = opts || {};
@@ -4393,7 +4562,7 @@ function openLoopStudio(p, shapeIn, opts) {
   const onMsg = (ev) => {
     if (ev.origin !== location.origin || !frame || ev.source !== frame.contentWindow) return;
     const m = ev.data || {};
-    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; const im = adImgGet(p.sku); if (im) slides.push(im); else { const ba = await brandArtSlides(p); ba.forEach((x) => slides.push(x)); } /* 2026-12-13: removed loopPostSlides fallback for ad mode — card PNGs have text overlay, causing text-on-text */ if (!slides.length) { toast('This post has no pictures yet — generate images first.', 'info'); console.warn('[loops] ad video skipped for ' + p.sku + ': no scene images available'); if (frame && frame.parentNode) frame.parentNode.removeChild(frame); frame = null; return; } if (lm.own && slides.length && assets && charInPictures()) { assets.mascot = ''; assets.poses = {}; } /* 2026-12-08: the character is already drawn into its own pictures; never a second copy on top */ } const rc = !opts.fresh && lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; /* Make it again = a fresh design; Edit keeps yours */ const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); const vc = isAd ? await voiceGet(p.sku) : null; if (vc && vc.length) { const md = await voiceDur(vc); if (md) dz.loop = Math.max(dz.loop, Math.min(60, Math.round(lm.beats.length * (md + .5) + 3.2))); } frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, brandPal: pal, sound: ds.sound || null, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand, voice: vc || null, words: (vc && vc.length) ? (lm.words || 'show') : (lm.words === 'caption' ? 'caption' : 'show') } : null, recipe: rc, design: dz, auto: !!opts.auto, recentThemes: (function(){try{return JSON.parse(localStorage.getItem("loops-themes-"+String(S.brand||"any").toLowerCase().slice(0,40))||"[]")||[]}catch(e){return[]}})() }, location.origin); } });
+    if (m.type === 'loops-ready') Promise.all([loopAssets(), loopPostSlides(p)]).then(async ([assets, slides]) => { if (frame && frame.contentWindow) { const isAd = lm.kind === 'ad' && lm.beats && lm.beats.length; if (isAd) { slides.length = 0; /* 2026-12-29: a video is drawn on a moving background from the library, never on pictures */ } const rc = !opts.fresh && lm.recipe && (isAd ? (lm.recipe.bk && lm.recipe.bk.ad !== undefined) : (!slides.length || (lm.recipe.bk && lm.recipe.bk.post !== undefined))) ? lm.recipe : null; /* Make it again = a fresh design; Edit keeps yours */ const dz = loopDesign(p, sh, (slides.length || isAd) ? [] : [idea, S.brand].filter(Boolean)); if (isAd) dz.loop = adDuration(lm.beats.length); const vc = isAd ? await voiceGet(p.sku) : null; if (vc && vc.length) { const md = await voiceDur(vc); if (md) dz.loop = Math.max(dz.loop, Math.min(60, Math.round(lm.beats.length * (md + .5) + 3.2))); } frame.contentWindow.postMessage({ type: 'loops-init', shape: sh, q: 'std', sku: p.sku, brandName: S.brand, palette: cols, brandPal: pal, sound: ds.sound || null, words: [idea, S.brand].filter(Boolean), assets, slides, lines: (slides.length && !isAd) ? loopLines(p) : [], ad: isAd ? { beats: lm.beats, hls: lm.hls || [], cta: lm.cta || 'Learn more', url: lm.url || '', name: S.brand, voice: vc || null, bg: 'scene', words: (vc && vc.length) ? (lm.words || 'show') : (lm.words === 'caption' ? 'caption' : 'show') } : null, recipe: rc, design: dz, auto: !!opts.auto, recentThemes: (function(){try{return JSON.parse(localStorage.getItem("loops-themes-"+String(S.brand||"any").toLowerCase().slice(0,40))||"[]")||[]}catch(e){return[]}})() }, location.origin); } });
     else if (m.type === 'loops-save') { saveLoopRecipe(p.sku, m.recipe); if (m.recipe && m.recipe.ad && m.recipe.ad.beats && m.recipe.ad.beats.length) saveLoopPlan([p.sku], (m.recipe.shape || sh), { beats: m.recipe.ad.beats, hls: m.recipe.ad.hls || [], cta: m.recipe.ad.cta || lm.cta || '' }); try { renderCampaign(); } catch (e) {} toast('Loop saved to this post.', 'ok'); }
     else if (m.type === 'loops-close') sheet.close();
     else if (m.type === 'loops-recorded') { posterSet(p.sku, m.poster); toast('Video ready on this post.', 'ok'); cloudSaveVideo(p.sku); setTimeout(() => { sheet.close(); repaintLoopBlocks(p.sku); try { renderCampaign(); } catch (e) {} nextVideoInQueue(p.sku); }, 1200); }
@@ -4405,13 +4574,13 @@ function openLoopStudio(p, shapeIn, opts) {
   frame = sheet.el.querySelector('iframe');
 }
 function canMakeVideo() { return !!S.isAdmin || !isFreePlan(); }
-const VID_SCENES = [['', 'Auto (AI designs it from your post)'], ['country', 'Anime countryside'], ['sakura', 'Sakura street'], ['rails', 'Evening train line'], ['cafe', 'Rainy window cafe'], ['starhill', 'Shooting star hill'], ['autumn', 'Autumn path'], ['lighthouse', 'Lighthouse night'], ['wheat', 'Golden fields'], ['cartoon', 'Sunny cartoon hills'], ['cabin', 'Snowy cabin'], ['pastel', 'Pastel dream sky'], ['halloween', 'Halloween night'], ['newyear', 'New Year city'], ['moonlake', 'Moonlit lake'], ['spring', 'Spring meadow'], ['sunsetbeach', 'Anime beach sunset'], ['tokyo', 'Tokyo rain night'], ['city', 'Night city, rain'], ['rooftop', 'Rooftop sunset'], ['xmas', 'Christmas evening'], ['lanterns', 'Lantern festival'], ['palm', 'Palm beach'], ['reef', 'Coral reef'], ['forest', 'Forest fireflies'], ['aurora', 'Aurora lake'], ['winter', 'Snowy night'], ['desert', 'Desert dunes'], ['space', 'Space drift'], ['waves', 'Cartoon waves'], ['synth', 'Synthwave'], ['pixel', '8-bit world']];
+const VID_SCENES = [['', 'Auto (picked for each post)'], ['country', 'Anime countryside'], ['sakura', 'Sakura street'], ['rails', 'Evening train line'], ['cafe', 'Rainy window cafe'], ['starhill', 'Shooting star hill'], ['autumn', 'Autumn path'], ['lighthouse', 'Lighthouse night'], ['wheat', 'Golden fields'], ['cartoon', 'Sunny cartoon hills'], ['cabin', 'Snowy cabin'], ['pastel', 'Pastel dream sky'], ['halloween', 'Halloween night'], ['newyear', 'New Year city'], ['moonlake', 'Moonlit lake'], ['spring', 'Spring meadow'], ['sunsetbeach', 'Anime beach sunset'], ['tokyo', 'Tokyo rain night'], ['city', 'Night city, rain'], ['rooftop', 'Rooftop sunset'], ['xmas', 'Christmas evening'], ['lanterns', 'Lantern festival'], ['palm', 'Palm beach'], ['reef', 'Coral reef'], ['forest', 'Forest fireflies'], ['aurora', 'Aurora lake'], ['winter', 'Snowy night'], ['desert', 'Desert dunes'], ['space', 'Space drift'], ['waves', 'Cartoon waves'], ['synth', 'Synthwave'], ['pixel', '8-bit world']];
 const VID_STYLES = [['', 'Auto (from your brand)'], ['anime', 'Anime'], ['cartoon', 'Cartoon'], ['lofi', 'Lo-fi cosy'], ['storybook', 'Storybook pastel'], ['neon', 'Neon night'], ['cinematic', 'Cinematic'], ['pixel', '8-bit pixel'], ['synth', 'Synthwave']];
 function vidStyleKey() { return 'fa-vstyle:' + (S.brand || ''); }
 const VID_MUSIC = [['', 'Auto (fits the scene)'], ['lofi', 'Lo-fi chill'], ['house', 'Chill house'], ['chill', 'Downtempo'], ['synth', 'Synthwave'], ['tropical', 'Tropical'], ['holiday', 'Cosy holiday'], ['ambient', 'Ambient, no drums'], ['none', 'No music']];
 S.vopt = S.vopt || { scene: '', genre: '', len: 0, cta: '', style: '' };
 function outFieldHtml(id) {
-  return `<div class="field out-field"><span class="label">Format</span><div class="seg" id="${id}" role="group" aria-label="Format"><button type="button" data-o="standard">Image or carousel</button><button type="button" data-o="ad">Short video</button><button type="button" data-o="loop">Ambient loop</button></div><div class="seg" id="${id}T" role="group" aria-label="Video type" style="display:none!important;margin-top:8px"><button type="button" data-t="ad">Short video</button><button type="button" data-t="loop">Ambient loop</button></div> <div class="seg" id="${id}S" role="group" aria-label="Video shape" style="display:none;margin-top:8px"><button type="button" data-s="portrait">Portrait 9:16</button><button type="button" data-s="wide">Wide 16:9</button><button type="button" data-s="square">Square 1:1</button><button type="button" data-s="feed">Feed 4:5</button></div><div class="row" id="${id}O" style="display:none;gap:10px;flex-wrap:wrap;margin-top:8px"><label class="small muted" style="display:grid;gap:3px">Video art style<select class="input" data-v="style">${VID_STYLES.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" style="display:grid;gap:3px">Scene<select class="input" data-v="scene">${VID_SCENES.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" style="display:grid;gap:3px">Music<select class="input" data-v="genre">${VID_MUSIC.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" data-vl="voice" style="display:none;gap:3px">Voice-over<span class="row" style="gap:6px;flex-wrap:nowrap"><select class="input" data-v="voice">${voiceOptions('')}</select><button type="button" class="btn btn-ghost btn-sm" data-voiceset title="Voice, tone, accent, pace, emotion and pronunciation">🎙 Voice settings</button></span></label><label class="small muted" data-vl="words" style="display:none;gap:3px">Words on screen<select class="input" data-v="vwords"></select></label><label class="small muted" data-vl="len" style="display:grid;gap:3px">Length<select class="input" data-v="len"><option value="0">Auto (15 s)</option><option value="30">30 s</option><option value="45">45 s</option><option value="60">60 s</option></select></label><label class="small muted" data-vl="cta" style="display:grid;gap:3px">Ends with<input class="input" data-v="cta" maxlength="28" placeholder="Learn more" style="min-width:150px"></label></div><span class="hint" id="${id}H"></span></div>`;
+  return `<div class="field out-field"><span class="label">Format</span><div class="seg" id="${id}" role="group" aria-label="Format"><button type="button" data-o="standard">Image or carousel</button><button type="button" data-o="ad">Video</button></div><div class="seg" id="${id}T" role="group" aria-label="Video type" style="display:none!important;margin-top:8px"><button type="button" data-t="ad">Short video</button><button type="button" data-t="loop">Ambient loop</button></div> <div class="seg" id="${id}S" role="group" aria-label="Video shape" style="display:none;margin-top:8px"><button type="button" data-s="portrait">Portrait 9:16</button><button type="button" data-s="wide">Wide 16:9</button><button type="button" data-s="square">Square 1:1</button><button type="button" data-s="feed">Feed 4:5</button></div><div class="row" id="${id}O" style="display:none;gap:10px;flex-wrap:wrap;margin-top:8px"><label class="small muted" style="display:grid;gap:3px">Background<select class="input" data-v="scene">${VID_SCENES.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" style="display:grid;gap:3px">Music<select class="input" data-v="genre">${VID_MUSIC.map((x) => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label class="small muted" data-vl="voice" style="display:none;gap:3px">Voice-over<span class="row" style="gap:6px;flex-wrap:nowrap"><select class="input" data-v="voice">${voiceOptions('')}</select><button type="button" class="btn btn-ghost btn-sm" data-voiceset title="Voice, tone, accent, pace, emotion and pronunciation">🎙 Voice settings</button></span></label><label class="small muted" data-vl="words" style="display:none;gap:3px">Words on screen<select class="input" data-v="vwords"></select></label><label class="small muted" data-vl="len" style="display:grid;gap:3px">Length<select class="input" data-v="len"><option value="0">Auto (15 s)</option><option value="30">30 s</option><option value="45">45 s</option><option value="60">60 s</option></select></label><label class="small muted" data-vl="cta" style="display:grid;gap:3px">Ends with<input class="input" data-v="cta" maxlength="28" placeholder="Learn more" style="min-width:150px"></label></div><span class="hint" id="${id}H"></span></div>`;
 }
 function wireOutField(id, onChange) {
   const el = document.getElementById(id); if (!el) return;
@@ -4424,8 +4593,7 @@ function wireOutField(id, onChange) {
   const paint = () => {
     const m = outMode(), vid = m === 'ad' || m === 'loop';
     $$('[data-o]', el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.o === 'standard' ? !vid : b.dataset.o === m)));
-    const h = document.getElementById(id + 'H'); if (h) h.textContent = m === 'ad' ? `One video per post: two new pictures drawn for it (no words on them), a script with timed lines, music${(S.vopt && S.vopt.voice) ? ', a spoken voice-over' : ''}, your logo, and your link at the end. ✦ ${quickVidCost(1)} credits a video.` : HINT[vid ? m : 'standard'];
-    { const scL = el.parentElement && el.parentElement.querySelector('[data-v="scene"]'); if (scL && scL.parentElement) scL.parentElement.style.display = m === 'ad' ? 'none' : 'grid'; } /* a short video is drawn from its own pictures, not a ready-made scene */
+    const h = document.getElementById(id + 'H'); if (h) h.textContent = vid ? `One video per post: a script written from your idea or link, on a moving background from the library, with music${(S.vopt && S.vopt.voice) ? ', a spoken voice-over' : ''}, your logo, and your link at the end. ✦ ${quickVidCost(1)} credit${quickVidCost(1) === 1 ? '' : 's'} a video. Change anything later with Create video on the post.` : HINT.standard;
     const tg = document.getElementById(id + 'T'); if (tg) { tg.style.display = 'none'; $$('[data-t]', tg).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === m))); }
     const sg = document.getElementById(id + 'S');
     if (sg) { sg.style.display = vid ? 'inline-flex' : 'none'; $$('[data-s]', sg).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === (S.loopShape || 'portrait')))); }
