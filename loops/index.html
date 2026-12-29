@@ -73,7 +73,8 @@ ul.lib .acts{display:flex;gap:6px;flex-shrink:0}small{color:var(--muted)}
 .embed main{padding-top:10px}
 /* 2026-12-29: simple=1 — the dashboard's Create video uses this page only as the preview and recorder; all controls live in the dashboard */
 .simple .grid{display:block}.simple .grid>section.panel,.simple .embbar,.simple .bar,.simple .note,.simple #dl,.simple #lib{display:none!important}
-.simple main{padding:0;max-width:none}.simple body,.simple{background:#000}.simple .stage{margin:0;display:grid;place-items:center;min-height:100vh}.simple .stage canvas{max-height:100vh;width:auto;max-width:100%}
+html.simple,html.simple body{height:100%;margin:0;overflow:hidden;background:#000}.simple main{padding:0!important;margin:0;max-width:none;height:100%}.simple .grid,.simple .grid>section{height:100%;padding:0;margin:0}
+.simple .stage{max-width:none!important;margin:0!important;border:0;border-radius:0;width:100%;height:100%;display:grid;place-items:center}.simple .stage canvas{display:block;width:auto;height:auto;max-width:100%;max-height:100%}
 .embed .embbar{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-weight:600;font-size:13px;color:var(--soft)}.embbar .sp{flex:1}
 .stage canvas{max-width:100%}
 .adrow{display:grid;grid-template-columns:1fr 1fr auto;gap:6px 8px;align-items:center;margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line)}.adrow:first-child{border-top:0;padding-top:0}.adrow .adn{font-size:12px;color:var(--soft);font-weight:600;grid-column:1/3}.adrow .adt{grid-column:1/4}.adrow .adh{grid-column:1/3}.adrow input,.adrow select,#adEd .row input{width:100%;background:var(--ground-3);color:var(--paper);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font:inherit;min-width:0}#adEd{margin-bottom:16px}#adEd .bar{margin:12px 0}#adEd .row{margin-top:6px}
