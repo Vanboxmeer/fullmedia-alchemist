@@ -71,7 +71,7 @@ const TOOLS = [
     reason: { type: "string", description: "For failed / needs_user: the plain reason." },
   }, required: ["sku"], additionalProperties: false } },
   { name: "content_flag_for_user", description: "Hand a post back to the user (same as outcome needs_user).", inputSchema: { type: "object", properties: { sku: { type: "string" }, reason: { type: "string" } }, required: ["sku", "reason"], additionalProperties: false } },
-  { name: "content_list_brands", description: "List the brands this key may make content for, with today's state (posts made today, and how many have images).", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "content_list_brands", description: "List the brands this key may make content for, with today's state (posts made today, and how many have images) and the brand's newest post (lastPost: sku, date, posted).", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
   { name: "content_generate", description: "Run the app's own Generate Content for one brand: it makes a new campaign and finished posts (captions + designed images) exactly as the Transmute button does, then they wait in Alchemist for the user's approval. Nothing is posted. Uses the account's Alchemist credits. Waits up to about 2 minutes; if still running, returns job_id for content_generation_status.", inputSchema: { type: "object", properties: {
     brand: { type: "string", description: "Brand name exactly as content_list_brands shows it." },
     count: { type: "number", description: "How many posts (1 to 3). Default 1." },
@@ -80,6 +80,7 @@ const TOOLS = [
     today: { type: "string", description: "Today's date YYYY-MM-DD in the brand's own time zone (optional)." },
     format: { type: "string", enum: ["mixed", "single", "carousel"], description: "mixed (default): a varied mix of 1, 2 and 3 image posts with different layouts, as the app's own mix. carousel: 3-image carousels. single: one image." },
     art_style: { type: "string", description: "Optional art style key from the app (e.g. oil, watercolor, cyberpunk, photoreal). Omit for the brand's own look." },
+    only_if_last_posted: { type: "boolean", description: "true: make nothing (and use no credits) unless the brand's newest post is marked posted. Saves credits when posts pile up unposted." },
   }, required: ["brand"], additionalProperties: false } },
   { name: "content_generation_status", description: "Check a content_generate job that was still running.", inputSchema: { type: "object", properties: { job_id: { type: "string" } }, required: ["job_id"], additionalProperties: false } },
 ];
@@ -336,6 +337,16 @@ async function jobView(sc: Scope, id: string) {
     message: (j as any).status === "done" ? posts.length + " post(s) made. They wait in Alchemist for the user's approval." : (j as any).status === "running" ? "Still running. Call content_generation_status again in a minute." : "It did not make posts" + (errMsg ? ": " + errMsg : ".") };
 }
 
+// The brand's newest live post and whether it was marked posted (status Posting Complete, or any network's posted time).
+const POSTED_COLS = ["instagram_posted_at", "facebook_posted_at", "x_posted_at", "linkedin_posted_at", "tiktok_posted_at", "pinterest_posted_at", "youtube_posted_at", "evrylife_posted_at", "reddit_posted_at"];
+async function lastPostOf(brand: string) {
+  const { data } = await admin.from("content_calendar").select("sku,status,created_at," + POSTED_COLS.join(",")).eq("brand", brand).is("deleted_at", null).neq("status", "Archived").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const r: any = data;
+  if (!r) return null;
+  const posted = /^posting complete$/i.test(String(r.status || "").trim()) || POSTED_COLS.some((c) => !!r[c]);
+  return { sku: r.sku, date: String(r.created_at).slice(0, 10), status: r.status, posted };
+}
+
 async function genBrands(sc: Scope) {
   const { data: bs } = await admin.from("cc_brands").select("name").eq("client_id", sc.client).order("name");
   const names = ((bs as any[]) || []).map((b) => String(b.name)).filter((n) => !/archived/i.test(n));
@@ -343,7 +354,8 @@ async function genBrands(sc: Scope) {
   const { data: rows } = names.length ? await admin.from("content_calendar").select("brand,media_urls,created_at").in("brand", names).is("deleted_at", null).gte("created_at", yday + "T00:00:00Z") : { data: [] as any[] };
   const by = new Map<string, { made: number; withImages: number }>();
   for (const r of (rows as any[]) || []) { if (String(r.created_at).slice(0, 10) !== today) continue; const x = by.get(r.brand) || { made: 0, withImages: 0 }; x.made++; if (Array.isArray(r.media_urls) && r.media_urls.length) x.withImages++; by.set(r.brand, x); }
-  return { ok: true, today_utc: today, brands: names.map((n) => ({ name: n, today: by.get(n) || { made: 0, withImages: 0 } })) };
+  const last = await Promise.all(names.map((n) => lastPostOf(n)));
+  return { ok: true, today_utc: today, brands: names.map((n, i) => ({ name: n, today: by.get(n) || { made: 0, withImages: 0 }, lastPost: last[i] })) };
 }
 
 async function genStart(sc: Scope, a: any) {
@@ -351,6 +363,10 @@ async function genStart(sc: Scope, a: any) {
   if (!brandName) return { ok: false, error: "brand is required. Call content_list_brands first." };
   const b = await brandOf(sc, brandName);
   if (!b) return { ok: false, error: "That brand is not in this account." };
+  if (a.only_if_last_posted === true) {
+    const lp = await lastPostOf(brandName);
+    if (lp && !lp.posted) return { ok: true, skipped: true, brand: brandName, lastPost: lp, message: "Skipped: the newest post (" + lp.sku + ", " + lp.date + ") is not marked posted yet. Nothing was made and no credits were used." };
+  }
   const count = Math.max(1, Math.min(3, Math.round(Number(a.count) || 1)));
   const source = a.source === "brief" ? "brief" : "blog";
   const brief = clean(a.brief, 600);
