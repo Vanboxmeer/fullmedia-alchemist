@@ -594,18 +594,32 @@
   function moduleItems() {
     return (window.xpModuleItems && window.xpModuleItems()) || [];
   }
+  /* Admin-only menu items (2026-12-31): shown only to Brad's admin account. The answer is tied to the signed-in account (JWT sub),
+     so signing out and in as someone else in the same tab never carries it over. The admin page and its data are checked again server-side. */
   var ADMIN_MAILS = ["brad@unitedpress.media"];
-  var adminKnown = null;
+  var adminFor = "", adminKnown = false, adminAsking = "";
+  function tokSub() { var t = token(), p = t && jwt(t); return (p && p.sub) || ""; }
   function checkAdmin() {
     try {
-      var c = sessionStorage.getItem("fm-is-admin"); if (c === "1" || c === "0") { adminKnown = c === "1"; return; }
-      var tok = token(); if (!tok) return;
+      try { sessionStorage.removeItem("fm-is-admin"); } catch (e) {}
+      var sub = tokSub(); if (!sub) { adminFor = ""; adminKnown = false; return; }
+      if (adminFor === sub || adminAsking === sub) return;
+      var c = null; try { c = sessionStorage.getItem("fm-admin:" + sub); } catch (e) {}
+      if (c === "1" || c === "0") { adminFor = sub; adminKnown = c === "1"; return; }
+      adminFor = ""; adminKnown = false; adminAsking = sub;
+      var tok = token();
       fetch(SB + "/auth/v1/user", { headers: { apikey: KEY, Authorization: "Bearer " + tok } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (u) {
-        if (!u) return;
+        adminAsking = "";
+        if (!u || !u.id || u.id !== tokSub()) return;
         var ok = ADMIN_MAILS.indexOf(String(u.email || "").toLowerCase()) >= 0 || (u.identities || []).some(function (i) { return i && i.provider === "google" && i.identity_data && i.identity_data.email_verified === true && ADMIN_MAILS.indexOf(String(i.identity_data.email || "").toLowerCase()) >= 0; });
-        adminKnown = ok; sessionStorage.setItem("fm-is-admin", ok ? "1" : "0");
-      }).catch(function () {});
+        adminFor = u.id; adminKnown = ok; try { sessionStorage.setItem("fm-admin:" + u.id, ok ? "1" : "0"); } catch (e) {}
+      }).catch(function () { adminAsking = ""; });
     } catch (e) {}
+  }
+  function isAdminNow() {
+    var sub = tokSub(); if (!sub) return false;
+    if (adminFor !== sub) { checkAdmin(); return false; }
+    return adminKnown === true;
   }
   setTimeout(checkAdmin, 1500);
   /* Report a problem (2026-10-31): the same form in Content and Reach. Posts to the `support` function; shows the reporter's own reports with our status and reply. */
@@ -675,22 +689,26 @@
     var acts = [], html = "";
     function item(label, fn, o) { o = o || {}; acts.push(fn); var tag = o.href ? "a" : "button"; return "<" + tag + ' class="fm-i' + (o.cls ? " " + o.cls : "") + '" data-a="' + (acts.length - 1) + '"' + (o.href ? ' href="' + esc(o.href) + '"' + (o.blank ? ' target="_blank" rel="noopener"' : '') : ' type="button"') + ' role="menuitem">' + esc(label) + (o.mini ? '<span class="mini">' + esc(o.mini) + "</span>" : "") + "</" + tag + ">"; }
     if (kind === "account") {
-      var host = (window.xpHostInfo && window.xpHostInfo()) || {}, plans = state.plans, isAd = ADMIN_MAILS.indexOf(emailNow().toLowerCase()) >= 0 || adminKnown === true || (function () { try { return sessionStorage.getItem("fm-is-admin") === "1"; } catch (e) { return false; } })();
+      var host = (window.xpHostInfo && window.xpHostInfo()) || {}, plans = state.plans;
       html += '<div class="fm-head"><b>' + esc(emailNow() || "Signed in") + "</b>" + (host.workspace ? "<span>" + esc(host.workspace) + "</span>" : "") + "</div>";
       html += '<div class="fm-sw">' + ["content", "reach"].map(function (k) {
         var t = tagOf(plans, k), on = k === HERE;
         return '<a href="' + (k === "content" ? "/dashboard/" : "/reach/") + '" class="' + (on ? "on" : "") + '"' + (on ? ' aria-current="page"' : "") + ">" + NAMES[k] + (t ? "<i>" + esc(t) + "</i>" : "") + "</a>";
       }).join("") + "</div>";
-      /* One menu for Content and Reach (2026-10-31): Account, Preferences (folded), Help, Admin (admins only), then legal and log out. */
+      /* One menu for Content and Reach (2026-12-31 regroup): Account, Workspace (Reach), Settings (folded, with security), Help,
+         Fullmedia Alchemist (app + site + legal, folded), Admin (Brad's admin account only), Log out. */
+      var tools = moduleItems(), wsTools = tools.filter(function (it) { return it.group !== "help"; }), helpTools = tools.filter(function (it) { return it.group === "help"; });
+      html += '<div class="fm-sec">Account</div>';
       html += item("Your Alchemist · rank & badges", function () { if (HERE === "content") nativePress(/^Your Alchemist/); else openDrawer(); });
-      html += item("Plans & billing", function () { openPlans(); });
       html += item("Progress report", function () {}, { href: "/report/" });
-      html += item("Password & security", function () { if (window.fmSecurityOpen) window.fmSecurityOpen(); });
-      var tools = moduleItems();
-      tools.forEach(function (it) { html += item(it.label, it.fn || function () {}, { href: it.href, mini: it.mini }); });
+      html += item("Plans & billing", function () { openPlans(); });
       var cr = document.getElementById("credits");
       if (HERE === "content" && cr && window.matchMedia && window.matchMedia("(max-width:640px)").matches) html += item(cr.textContent.replace(/\s+/g, " ").trim(), function () { cr.click(); });
-      var pf = "";
+      if (wsTools.length) {
+        html += '<div class="fm-sep"></div><div class="fm-sec">Workspace</div>';
+        wsTools.forEach(function (it) { html += item(it.label, it.fn || function () {}, { href: it.href, mini: it.mini }); });
+      }
+      var pf = item("Password & security", function () { if (window.fmSecurityOpen) window.fmSecurityOpen(); });
       if (hasBoth(plans)) {
         pf += '<div class="fm-st"><span>Start page</span><span class="seg">' + [["", "Auto"], ["content", "Content"], ["reach", "Reach"]].map(function (o) { return '<button type="button" data-h="' + o[0] + '" class="' + (window.xpHome.get() === o[0] ? "on" : "") + '">' + o[1] + "</button>"; }).join("") + "</span></div>";
       }
@@ -698,18 +716,21 @@
       pf += item(alchHidden() ? "Show the Alchemist helper" : "Hide the Alchemist helper", function () { setAlchHidden(!alchHidden()); });
       if (window.fmHfApply) pf += item(hfHidden() ? "Show the hands-free mic button" : "Hide the hands-free mic button", function () { setHfHidden(!hfHidden()); });
       pf += item(infoHidden() ? "Show info icons" : "Hide info icons", function () { setInfoHidden(!infoHidden()); });
-      html += '<details class="fm-dt"><summary>Preferences</summary>' + pf + "</details>";
-      html += '<div class="fm-sep"></div>';
+      html += '<details class="fm-dt"><summary>Settings &amp; security</summary>' + pf + "</details>";
+      html += '<div class="fm-sep"></div><div class="fm-sec">Help</div>';
       var tourFn = HERE === "reach" ? window.reachStartTour : window.faStartTour;
       if (tourFn) html += item("Take the tour", function () { tourFn(true); });
-      html += item("Report a problem", function () { fmReport(); });
       html += item("Help & guides", function () {}, { href: "/help/", blank: true });
-      if (window.faInstall && (!window.faInstallState || !window.faInstallState().standalone)) html += item("Get the app on this device", function () { window.faInstall(); });
-      html += '<details class="fm-dt"><summary>More from Fullmedia Alchemist</summary>' + [["Website home", "/"], ["Blog", "/blog/"], ["Resources", "/resources/"], ["Pricing", "/pricing/"], ["FAQ", "/pricing/#faq"]].map(function (l) { return '<a class="fm-i" role="menuitem" target="_blank" rel="noopener" href="' + l[1] + '">' + l[0] + "</a>"; }).join("") + "</details>";
-      if (isAd) {
+      helpTools.forEach(function (it) { html += item(it.label, it.fn || function () {}, { href: it.href, mini: it.mini }); });
+      html += item("Report a problem", function () { fmReport(); });
+      var more = "";
+      if (window.faInstall && (!window.faInstallState || !window.faInstallState().standalone)) more += item("Get the app on this device", function () { window.faInstall(); });
+      more += [["Website home", "/"], ["Blog", "/blog/"], ["Resources", "/resources/"], ["Pricing", "/pricing/"], ["FAQ", "/pricing/#faq"], ["Terms", "/terms/"], ["Privacy", "/privacy/"]].map(function (l) { return '<a class="fm-i" role="menuitem" target="_blank" rel="noopener" href="' + l[1] + '">' + l[0] + "</a>"; }).join("");
+      html += '<details class="fm-dt"><summary>Fullmedia Alchemist</summary>' + more + "</details>";
+      if (isAdminNow()) {
         html += '<div class="fm-sep"></div><div class="fm-sec">Admin</div>' + item("Admin dashboard · traffic & problems", function () {}, { href: "/admin/", blank: true });
       }
-      html += '<div class="fm-sep"></div><div class="fm-legal"><a href="/terms/">Terms</a><a href="/privacy/">Privacy</a></div>';
+      html += '<div class="fm-sep"></div>';
       html += item("Log out", function () { globalSignOut(); if (HERE === "content") { if (!nativePress(/^Log out$/)) { try { localStorage.removeItem("ccb-session"); } catch (e) {} location.replace("/login/"); } } else if (window.xpSignOut) window.xpSignOut(); }, { cls: "out" });
     } else if (kind === "bell") {
       var bi = (window.xpBellItems && window.xpBellItems()) || [];

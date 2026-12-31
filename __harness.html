@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{background:#15170f;color:#eee;font-family:sans-serif;height:1400px}</style></head><body>
+<header style="display:flex;justify-content:flex-end;padding:10px"><a id="homeLink">Home</a><button id="acctBtn" style="margin-left:auto">EV</button></header>
+<div id="main"></div>
+<script>
+window.faStartTour=function(){};
+const W=JSON.parse(decodeURIComponent(location.hash.slice(1)||"{}"));
+function b64(o){return btoa(JSON.stringify(o)).replace(/=+$/,"").replace(/\+/g,"-").replace(/\//g,"_")}
+const tok="x."+b64({sub:W.sub,email:W.email,exp:Math.floor(Date.now()/1000)+3600})+".y";
+localStorage.setItem("ccb-session",JSON.stringify({access_token:tok}));
+if(W.stale) sessionStorage.setItem("fm-is-admin","1");
+const of=window.fetch;
+window.fetch=function(u,o){u=String(u);
+ if(u.includes("/auth/v1/user")) return Promise.resolve(new Response(JSON.stringify({id:W.sub,email:W.email,identities:[]}),{status:200}));
+ return Promise.resolve(new Response(JSON.stringify(u.includes("ar_my_plans")?[]:{}),{status:200}));};
+</script>
+<script src="/assets/xpromo.js"></script>
+</body></html>
