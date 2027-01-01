@@ -109,6 +109,8 @@ input:focus{outline:none;border-color:var(--gold)}input::placeholder{color:#6f78
 <form id="f" class="stack" novalidate><div><label for="em">Email</label><input id="em" type="email" autocomplete="email" placeholder="you@company.com" required></div>
 <div id="pwbox" hidden><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" placeholder="Your password"></div>
 <button class="btn btn-gold btn-block" id="go" type="submit">Send my sign-in link</button></form>
+<form id="cf" class="stack" novalidate hidden style="margin-top:14px"><div><label for="code">Or type the code from the email</label><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" placeholder="123456" style="width:100%;background:var(--ground);color:var(--paper);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:inherit;min-height:46px;letter-spacing:.25em;text-align:center"></div>
+<button class="btn btn-ghost btn-block" id="cgo" type="submit">Sign in with the code</button></form>
 <a href="#" class="more" id="tog">Use a password instead</a>
 <a href="#" class="more" id="forgot" hidden>Forgot your password?</a>
 <div id="ts" style="display:flex;justify-content:center;margin-top:12px"></div>
@@ -123,6 +125,9 @@ var q=new URLSearchParams(location.search),nx=q.get("next")==="/reach/"?"/reach/
 function jwt(t){try{var b=t.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");return JSON.parse(atob(b+"===".slice((b.length+3)%4)))}catch(e){return null}}
 function pend(){try{localStorage.setItem("fa_login_pending",JSON.stringify({t:Date.now(),next:nx==="/reach/"?"reach":"content"}))}catch(e){}}
 function msg(t,ok){var m=document.getElementById("msg");m.textContent=t;m.className="msg"+(ok?" ok":"")}
+/* 2027-01-01: the dashboard and Reach send signed-out people here (one sign-in page). ?m= picks a fixed note; ?email= fills the box. */
+(function(){var M={expired:"That sign-in link has expired or was already used. Ask for a fresh one below, or type the code from the email.",bad:"That sign-in link did not work. Ask for a fresh one below.",ended:"Your session ended. Sign in again to carry on.",terms:"You need to agree to the Terms to use the app.",confirm:"Could not confirm your sign-in. Please sign in again."};var m=M[q.get("m")||""];var em=q.get("email");
+setTimeout(function(){if(m)msg(m);if(em&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))document.getElementById("em").value=em},0)})();
 /* A password-reset email normally returns to /dashboard/. If one lands here instead, keep the session and hand it to the dashboard, which asks for the new password. */
 try{var hp=new URLSearchParams(location.hash.slice(1));if(hp.get("access_token")&&hp.get("type")==="recovery"){var at=hp.get("access_token"),pj=jwt(at)||{};localStorage.setItem("ccb-session",JSON.stringify({access_token:at,refresh_token:hp.get("refresh_token")||"",expires_at:Date.now()+(parseInt(hp.get("expires_in")||"3600",10))*1000,email:pj.email||""}));try{sessionStorage.setItem("fma_recovery","1")}catch(e){}location.replace("/dashboard/");return}}catch(e){}
 /* Bot check (Cloudflare Turnstile). Dormant until a site key is placed in TS_SITE; with the key set, the box appears and its token rides along with every sign-in request. */
@@ -153,15 +158,24 @@ var em=(x.j.user&&x.j.user.email)||"";localStorage.setItem("ccb-session",JSON.st
 var box=document.getElementById("gsi");google.accounts.id.renderButton(box,{type:"standard",theme:"outline",size:"large",text:"continue_with",shape:"rectangular",width:Math.min(360,(box.parentNode.clientWidth||320))});
 box.hidden=false;box.style.display="flex";document.getElementById("g").style.display="none"})}
 var sc=document.createElement("script");sc.src="https://accounts.google.com/gsi/client";sc.async=true;sc.onload=start;document.head.appendChild(sc)})();
+/* 2027-01-01: every sign-in email also carries a short code. It works when the link opens in another browser or app, or when a work email scanner has already opened the link. */
+var codeFor="",cf=document.getElementById("cf");
+function showCode(em){codeFor=em;cf.hidden=false}
+cf.addEventListener("submit",function(e){e.preventDefault();var c=document.getElementById("code").value.replace(/\D/g,""),em=codeFor||document.getElementById("em").value.trim();
+if(!em){msg("Enter your email above first.");return}if(c.length<6){msg("Type the whole code from the email.");return}
+var b=document.getElementById("cgo");b.disabled=true;msg("Checking the code…",1);
+fetch(SB+"/auth/v1/verify",{method:"POST",headers:{apikey:KEY,"content-type":"application/json"},body:JSON.stringify({type:"email",email:em,token:c})}).then(function(r){return r.json().catch(function(){return{}}).then(function(j){return{ok:r.ok,j:j}})}).then(function(x){b.disabled=false;
+if(!x.ok||!x.j.access_token){msg(/expired|invalid/i.test((x.j.msg||"")+(x.j.error_code||""))?"That code has expired or does not match. Check you typed the newest one, or ask for a new email.":(x.j.msg||"That code did not work."));return}
+localStorage.setItem("ccb-session",JSON.stringify({access_token:x.j.access_token,refresh_token:x.j.refresh_token,expires_at:(x.j.expires_at||Math.floor(Date.now()/1000)+(x.j.expires_in||3600))*1000,email:(x.j.user&&x.j.user.email)||em}));pend();location.replace(nx)}).catch(function(){b.disabled=false;msg("Could not reach the server. Try again.")})});
 document.getElementById("f").addEventListener("submit",function(e){e.preventDefault();var em=document.getElementById("em").value.trim();if(!em){msg("Enter your email first.");return}
 if(!tsOk())return;
 go.disabled=true;
 if(pwMode){var pw=document.getElementById("pw").value;if(!pw){msg("Enter your password.");go.disabled=false;return}msg("Signing in…",1);
 fetch(SB+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:KEY,"content-type":"application/json"},body:JSON.stringify(sec({email:em,password:pw}))}).then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})}).then(function(x){go.disabled=false;tsReset();
-if(!x.ok||!x.j.access_token){msg(x.j.error_description||x.j.msg||"That did not work. Check your email and password.");return}
+if(!x.ok||!x.j.access_token){var er=x.j.error_description||x.j.msg||"";msg(/invalid login credentials|invalid_credentials/i.test(er+(x.j.error_code||""))?"Wrong email or password. New here, or never set a password? Use the sign-in link instead, or press Forgot your password to make one.":/not confirmed/i.test(er)?"Confirm your email first. Use the sign-in link below and it confirms your address too.":(er||"That did not work. Check your email and password."));return}
 localStorage.setItem("ccb-session",JSON.stringify({access_token:x.j.access_token,refresh_token:x.j.refresh_token,expires_at:(x.j.expires_at||Math.floor(Date.now()/1000)+(x.j.expires_in||3600))*1000,email:em}));pend();location.replace(nx)}).catch(function(){go.disabled=false;msg("Could not reach the server. Try again.")});return}
 msg("Sending…",1);pend();
 signupTicket(em,"alchemist").then(function(tk){return fetch(SB+"/auth/v1/otp?redirect_to="+encodeURIComponent(location.origin+nx),{method:"POST",headers:{apikey:KEY,"content-type":"application/json"},body:JSON.stringify(sec({email:em,create_user:true,data:Object.assign({signup_app:"alchemist",fma_sid:(function(){try{return sessionStorage.getItem("fma-sid")||""}catch(e){return ""}})()},tk?{signup_ticket:tk}:{})}))})},function(e){throw {gate:e}}).then(function(r){return r.json().catch(function(){return{}}).then(function(j){return{ok:r.ok,j:j}})}).then(function(x){go.disabled=false;tsReset();
-if(x.ok)msg("Check your inbox for the sign-in link.",1);else msg(/rate limit/i.test(JSON.stringify(x.j))?"Too many sign-in emails were sent just now. Wait a while, or use Google or a password.":(x.j.msg||x.j.error_description||"Could not send the link."))}).catch(function(e){go.disabled=false;tsReset();msg(e&&e.gate?e.gate.message:"Could not reach the server. Try again.")})});
+if(x.ok){msg("Check "+em+" for the sign-in link. It can take a minute, and sometimes lands in spam or promotions.",1);showCode(em)}else{var sj=JSON.stringify(x.j),secs=((x.j.msg||"").match(/after (\d+) seconds?/i)||[])[1];msg(secs?"A sign-in email was just sent to "+em+". Check your inbox and spam folder, or type its code below. You can ask for another in "+secs+" seconds.":/rate limit/i.test(sj)?"Too many sign-in emails were sent just now. Wait a while, or use Google or a password.":/invalid/i.test(x.j.msg||"")?"We could not send an email to that address. Check it for typos, or use a different email.":(x.j.msg||x.j.error_description||"Could not send the link."));if(secs)showCode(em)}}).catch(function(e){go.disabled=false;tsReset();msg(e&&e.gate?e.gate.message:"Could not reach the server. Try again.")})});
 })();
 </script></body></html>

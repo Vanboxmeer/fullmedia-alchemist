@@ -1436,6 +1436,17 @@ async function termsGate() {
 
 /* ── Login ───────────────────────────────────────────────────────────── */
 function renderLogin(msg = '', kind = '') {
+  // 2027-01-01: one sign-in page for the whole site. /login/ has Google, the emailed link, a code from the email,
+  // password and forgot password; this page only had the link. Send signed-out people there with a fixed note.
+  if (location.protocol !== 'file:') {
+    const code = /expired or was already used/.test(msg) ? 'expired' : /did not work/.test(msg) ? 'bad' : /session ended/.test(msg) ? 'ended'
+      : /agree to the Terms/.test(msg) ? 'terms' : /confirm your sign-in/.test(msg) ? 'confirm' : '';
+    const cur = new URLSearchParams(location.search), out = new URLSearchParams();
+    out.set('next', '/dashboard/'); if (code) out.set('m', code);
+    ['email', 'plan', 'bill'].forEach((k) => { if (cur.get(k)) out.set(k, cur.get(k)); });
+    location.replace('/login/?' + out.toString());
+    return;
+  }
   hideAlchFab();
   $('#app').innerHTML = `
     <div class="login">
