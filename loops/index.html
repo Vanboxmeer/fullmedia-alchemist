@@ -2525,7 +2525,8 @@ dirMakePlan=function(){
   var port0=VW/H<1.1,fxs2=dShuffle(r,['none','particles','leak','grain','bokeh','scan']);P.beats.forEach(function(B,i){B.bgv=bgs[i%bgs.length];B.fxv=i<fxs.length?fxs[i]:fxs2[i%fxs2.length];B.mz=dPick(r,port0?[.85,1,1]:[.8,1,1.15,1.25])});
   P._logoPos=dPick(r,['tl','tr']);
   P._vl=1}
- var th=vthApply(P);if(_tplActive&&th)_tplActive.grade=th.grade;
+ var VS0=BI.ad&&VSTYLES[BI.ad.style]; /* 2027-01-02: a picked look decides the layouts and transitions; the older theme layer no longer overrides it */
+ var th=VS0?null:vthApply(P);if(_tplActive&&th)_tplActive.grade=th.grade;if(VS0&&_tplActive){_tplActive.grade=VS0.grade;_tplActive.vig=VS0.vig;_tplActive.zoom=VS0.zoom}
  if(S.bk&&!S.bk.logoUser&&BI.logo&&P._logoPos)S.bk.logoPos=P._logoPos;
  return P;
 };
