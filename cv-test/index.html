@@ -1,0 +1,21 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>cv test</title></head><body style="margin:0;background:#222;color:#fff;font:14px sans-serif">
+<div style="display:flex;gap:12px;align-items:flex-start;padding:8px">
+<iframe id="f" src="/loops/?embed=1&simple=1&shape=portrait" style="width:300px;height:533px;border:0;background:#000"></iframe>
+<video id="v" controls muted style="width:300px;background:#000"></video>
+<div id="log" style="max-width:420px"></div></div>
+<script>
+const f=document.getElementById('f'), log=t=>{document.getElementById('log').innerHTML+=t+'<br>'};
+f.onload=()=>{try{f.contentWindow.addEventListener('error',e=>log('IFR ERR '+e.message+' @'+e.lineno))}catch(e){log('no err hook')}};
+const q=new URLSearchParams(location.search), SKU=q.get('sku')||'CCB00976', cards=q.get('cards')==='1';
+const base='https://tpqvvrdglnsdljdpzwfl.supabase.co/storage/v1/object/public/wheel-assets/content-calendar/'+SKU+'/';
+async function dataUrls(){const out=[];for(const k of [1,2,3]){try{const r=await fetch(base+(cards?'card_'+k+'.png':'scene_'+k+'.jpg'),{mode:'cors'});if(!r.ok)continue;const b=await r.blob();out.push(await new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.readAsDataURL(b)}))}catch(e){}}return out}
+window.addEventListener('message',async ev=>{const m=ev.data||{};log(new Date().toISOString().slice(11,19)+' msg '+m.type+(m.error?' ERR '+m.error:'')+(m.size?' size '+m.size:'')+(m.loop?' loop '+m.loop:''));
+ if(m.type==='loops-ready'){const sl=await dataUrls();log('pictures '+sl.length);
+  f.contentWindow.postMessage({type:'loops-init',shape:'portrait',q:'std',sku:'CVTEST2',brandName:q.get('brand')||'SpinQuest',palette:['#7b3fe4','#ffcc33'],brandPal:{},sound:null,words:[],assets:{},slides:sl,lines:[],ad:{beats:cards?sl.map(()=>' '):['Spin the wheel','Pick a quest','Win real prizes'],hls:[],cta:'Play now',url:'',name:'SpinQuest',voice:null,words:cards?'hide':'show',style:q.get('style')||'playful',cards:cards},recipe:null,design:{spec:null,scene:'rooftop',loop:14,speed:1,words:'',fx:'',wcol:'#ffffff',wsize:58,wpos:'middle',genre:'lofi',tex:'none',seed:42},auto:false},location.origin);
+  if(q.get('s2'))setTimeout(()=>{f.contentWindow.postMessage({type:'loops-set',ad:{style:q.get('s2'),beats:cards?sl.map(()=>' '):['Spin the wheel','Pick a quest','Win real prizes'],cards:cards}},location.origin)},6000);
+  if(q.get('make'))setTimeout(()=>f.contentWindow.postMessage({type:'loops-make'},location.origin),3000);
+ }
+ if(m.type==='loops-recorded'){const r=indexedDB.open('alchemist-loops',1);r.onsuccess=()=>{const t=r.result.transaction('video').objectStore('video').getAll();t.onsuccess=()=>{const a=t.result.filter(x=>x.sku==='CVTEST2').sort((x,y)=>y.at-x.at);if(a[0]){document.getElementById('v').src=URL.createObjectURL(a[0].blob);log('VIDEO '+a[0].type+' '+(a[0].size/1048576).toFixed(2)+' MB')}else log('no video in idb')}}}
+});
+window.onerror=(e)=>log('ERR '+e);
+</script></body></html>
